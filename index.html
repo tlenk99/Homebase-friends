@@ -574,13 +574,16 @@ body.tab-lights{padding-bottom:0}
 
 <nav class="tabbar" aria-label="Sections"><div class="in" id="tabs"></div></nav>
 
-<script src="vendor/supabase.js"></script>
+<script>/* ?demo opens a made-up home that lives only in this browser tab. */
+window.HB_DEMO=/[?&]demo(=|&|$)/.test(location.search);
+document.write('<script src="'+(window.HB_DEMO?'demo.js':'vendor/supabase.js')+'"><\/script>');</script>
 <script src="config.js"></script>
 <script src="platform.js"></script>
 <script src="quickparse.js"></script>
 <script>
 (() => {
 "use strict";
+const LSP=window.HB_DEMO?'hbd-':'hbf-';   // the demo keeps its own settings
 
 /* ---------- icons (constant markup) ---------- */
 const ICONS = {
@@ -1072,7 +1075,7 @@ function billStats(){
 /* CALENDAR */
 const lsGet=(k,d)=>{ try{ return localStorage.getItem(k)||d; }catch(e){ return d; } };
 const lsSet=(k,v)=>{ try{ localStorage.setItem(k,v); }catch(e){} };
-S.calFilter=lsGet('hbf-calfilter','all'); S.calView=lsGet('hbf-calview','month');
+S.calFilter=lsGet(LSP+'calfilter','all'); S.calView=lsGet(LSP+'calview','month');
 const CAL_FILTERS=[['all','All'],['plans','Plans'],['work','Work'],['bills','Bills'],['tasks','Tasks']];
 function calKeep(it){ const f=S.calFilter;
   if(f==='all') return true;
@@ -1092,7 +1095,7 @@ V.calendar={
   },
   update(){
     const c=S.cal, T=today();
-    const setF=f=>{ S.calFilter=f; lsSet('hbf-calfilter',f); update(); }, setV=v=>{ S.calView=v; lsSet('hbf-calview',v); update(); };
+    const setF=f=>{ S.calFilter=f; lsSet(LSP+'calfilter',f); update(); }, setV=v=>{ S.calView=v; lsSet(LSP+'calview',v); update(); };
     this.ctl.replaceChildren(
       h('div',{class:'seg',role:'group','aria-label':'Calendar view'},[['month','Month'],['list','List']].map(([k,l])=>h('button',{'aria-pressed':String(S.calView===k),onclick:()=>setV(k)},l))),
       h('div',{class:'qchips',role:'group','aria-label':'Show'},CAL_FILTERS.map(([k,l])=>h('button',{type:'button','aria-pressed':String(S.calFilter===k),onclick:()=>setF(k)},l))));
@@ -1483,13 +1486,13 @@ function memoriesSection(){
 }
 /* themes (each viewer picks their own; saved in this browser) */
 const THEMES=[['teal','Teal','The original',['#0E7469','#D3ECE7','#C93D62']],['plum','Plum','Soft and warm',['#8A3A70','#F1DDEA','#D0435C']],['midnight','Midnight','Always dark, gold accents',['#0F1424','#E8B04B','#FF8FA3']],['ocean','Ocean','Deep blue',['#1D5FA8','#DCE8F7','#E0566F']],['sunset','Sunset','Coral and violet',['#C94F35','#F8DFD6','#B6417A']],['forest','Forest','Pine and moss',['#2F6B3A','#DCEBD9','#C4503F']],['lavender','Lavender','Soft purple',['#6B55C9','#E5E0F7','#D2507A']],['blush','Blush','Rose pink',['#C2456E','#F6DCE5','#C2456E']],['graphite','Graphite','Clean and minimal',['#2B2F36','#E1E3E6','#E0566F']],['mallie','Tuxedo','Black, white and pink',['#1C1C20','#F6E3EF','#D96BA8']],['sky','Sky','Bright and airy',['#0E7FAA','#D6EEF7','#F07A5A']]];
-let theme='teal'; try{ theme=localStorage.getItem('hbf-theme')||'teal'; }catch(e){}
+let theme='teal'; try{ theme=localStorage.getItem(LSP+'theme')||'teal'; }catch(e){}
 function applyTheme(t){ if(!THEMES.some(x=>x[0]===t)) t='teal'; theme=t;
   if(t==='teal') document.documentElement.removeAttribute('data-hb'); else document.documentElement.setAttribute('data-hb',t); }
 applyTheme(theme);
 function openTheme(){
   shell('Colors',h('div',{style:'display:flex;flex-direction:column;gap:8px'},
-    THEMES.map(([k,l,sub,sw])=>h('button',{class:'theme-opt','aria-pressed':String(theme===k),onclick:()=>{ applyTheme(k); try{localStorage.setItem('hbf-theme',k);}catch(e){} closeSheet(); }},
+    THEMES.map(([k,l,sub,sw])=>h('button',{class:'theme-opt','aria-pressed':String(theme===k),onclick:()=>{ applyTheme(k); try{localStorage.setItem(LSP+'theme',k);}catch(e){} closeSheet(); }},
       h('span',{class:'sw'},sw.map(c=>{const i=h('i');i.style.background=c;return i;})),h('span',null,h('b',{text:l}),h('span',{class:'sub',text:sub})))),
     h('p',{class:'hint',text:'Only changes how Homebase looks on this phone. Your partner keeps their own pick.'})),
     h('div',{style:'height:calc(12px + env(safe-area-inset-bottom,0px))'}));
@@ -1825,13 +1828,13 @@ async function loadWeather(force){
   try{
     const w=await hb.weather.get(); S.weatherPlace=(w&&w.place)||'';
     if(!w||w.lat==null||w.lon==null){ S.wx=null; schedule(); return; }
-    const T=today(); let c=null; try{ c=JSON.parse(localStorage.getItem('hbf-wx')||'null'); }catch(e){}
+    const T=today(); let c=null; try{ c=JSON.parse(localStorage.getItem(LSP+'wx')||'null'); }catch(e){}
     if(!force&&c&&c.day===T&&c.place===w.place&&Date.now()-c.at<2*36e5){ S.wx=c.wx; schedule(); return; }
     const tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'America/New_York';
     const r=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${w.lat}&longitude=${w.lon}&current=temperature_2m,weather_code&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code&temperature_unit=fahrenheit&timezone=${encodeURIComponent(tz)}&forecast_days=1`);
     if(!r.ok) return;
     S.wx=wxSummary(await r.json());
-    try{ localStorage.setItem('hbf-wx',JSON.stringify({day:T,place:w.place,at:Date.now(),wx:S.wx})); }catch(e){}
+    try{ localStorage.setItem(LSP+'wx',JSON.stringify({day:T,place:w.place,at:Date.now(),wx:S.wx})); }catch(e){}
     schedule();
   }catch(e){ /* keep whatever was showing */ }
 }

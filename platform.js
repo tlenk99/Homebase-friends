@@ -5,6 +5,9 @@
 (() => {
 'use strict';
 const CFG = window.HOMEBASE_CONFIG || {};
+/* The demo (?demo) runs on made-up data in this browser only, with its own storage names. */
+const DEMO = !!window.HB_DEMO;
+const NS = DEMO ? 'hbd-' : 'hbf-';
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
@@ -42,13 +45,13 @@ function brand() {
 
 /* ---------- welcome, sign in, create an account ---------- */
 // What a new person said they're here to do: start a new home or join their partner's.
-const INTENT_KEY = 'hbf-intent';
+const INTENT_KEY = NS + 'intent';
 const setIntent = v => { try { v ? localStorage.setItem(INTENT_KEY, v) : localStorage.removeItem(INTENT_KEY); } catch (e) { /* fine */ } };
 const getIntent = () => { try { return localStorage.getItem(INTENT_KEY) || ''; } catch (e) { return ''; } };
 // An invite link looks like …/Homebase/?join=K7Q4MX
 const urlJoin = (() => { try { const c = new URLSearchParams(location.search).get('join'); return c ? c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : ''; } catch (e) { return ''; } })();
-if (urlJoin) { setIntent('join'); try { localStorage.setItem('hbf-join', urlJoin); history.replaceState(null, '', location.pathname); } catch (e) { /* fine */ } }
-const savedJoin = () => { try { return localStorage.getItem('hbf-join') || ''; } catch (e) { return ''; } };
+if (urlJoin) { setIntent('join'); try { localStorage.setItem(NS + 'join', urlJoin); history.replaceState(null, '', location.pathname); } catch (e) { /* fine */ } }
+const savedJoin = () => { try { return localStorage.getItem(NS + 'join') || ''; } catch (e) { return ''; } };
 const field = (label, input, id) => el('label', { class: 'field', for: id }, el('span', { class: 'field-label', text: label }), input);
 const friendly = m => /invalid login/i.test(m) ? 'That email and password don\'t match. Try again.' :
   /already registered|already been registered/i.test(m) ? 'That email already has an account. Sign in instead.' :
@@ -57,7 +60,7 @@ const friendly = m => /invalid login/i.test(m) ? 'That email and password don\'t
 function showSignIn(message) {
   return new Promise(resolve => {
     // Someone who's been here before goes straight to sign in; a newcomer sees the welcome screen.
-    let mode = message ? 'in' : getIntent() ? 'up' : (() => { try { return localStorage.getItem('hbf-been-here') ? 'in' : 'welcome'; } catch (e) { return 'welcome'; } })();
+    let mode = message ? 'in' : getIntent() ? 'up' : (() => { try { return localStorage.getItem(NS + 'been-here') ? 'in' : 'welcome'; } catch (e) { return 'welcome'; } })();
     const s = screen();
     const render = () => {
       if (mode === 'welcome') {
@@ -89,12 +92,12 @@ function showSignIn(message) {
             if (!r.ok || !j.ok) throw new Error(j.error || 'Couldn\'t make the account. Try again.');
             const { data, error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
             if (error) throw error;
-            try { localStorage.setItem('hbf-been-here', '1'); } catch (e) { /* fine */ }
+            try { localStorage.setItem(NS + 'been-here', '1'); } catch (e) { /* fine */ }
             resolve(data.session);
           } else {
             const { data, error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pass.value });
             if (error) throw error;
-            try { localStorage.setItem('hbf-been-here', '1'); } catch (e) { /* fine */ }
+            try { localStorage.setItem(NS + 'been-here', '1'); } catch (e) { /* fine */ }
             resolve(data.session);
           }
         } catch (e) {
@@ -175,7 +178,7 @@ function showNoHome() {
             const { data, error } = await sb.rpc('join_home', { p_code: code.value, p_name: name.value.trim() });
             if (error) throw error;
             if (!data) throw new Error('That code didn\'t work. Check it, or ask your partner for a new one.');
-            setIntent(''); try { localStorage.removeItem('hbf-join'); } catch (e) { /* fine */ }
+            setIntent(''); try { localStorage.removeItem(NS + 'join'); } catch (e) { /* fine */ }
             resolve('joined');
           } catch (e) { err.textContent = friendly(String(e && e.message || e)); btn.disabled = false; }
         } }, field('Code', code, 'join-code'), field('Your first name', name, 'join-name'), err, btn,
@@ -289,7 +292,7 @@ function showOffline() {
       el('button', { class: 'btn primary', type: 'button', text: 'Try again', onclick: () => resolve() })));
   });
 }
-const MEMBER_KEY = 'hbf-member';
+const MEMBER_KEY = NS + 'member';
 function cachedMember(uid) {
   try { const m = JSON.parse(localStorage.getItem(MEMBER_KEY) || 'null'); return m && m.user_id === uid ? m : null; } catch (e) { return null; }
 }
@@ -381,6 +384,7 @@ const idb = (() => {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
   const tx = async (mode, fn) => { const d = await open(); return new Promise((res, rej) => { const t = d.transaction('colls', mode); const out = fn(t.objectStore('colls')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
+  if (DEMO) return { get: async () => null, put: async () => {}, clear: async () => {} };
   return {
     get: k => tx('readonly', st => st.get(k)).catch(() => null),
     put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}),
@@ -682,13 +686,14 @@ function b64ToBytes(s) {
   return Uint8Array.from(raw, c => c.charCodeAt(0));
 }
 let swReg = null;
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !DEMO) {
   navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(e => console.warn('Service worker failed', e));
 }
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const push = {
   /** 'unsupported' | 'install' (iPhone: add to Home Screen first) | 'blocked' | 'off' | 'on' */
   async status() {
+    if (DEMO) return 'unsupported';
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     if (ios && !isStandalone()) return 'install';
     if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported';
@@ -776,7 +781,7 @@ const weather = {
 
 
 /* ---------- this home: name, pet, people, invite and reset codes, host tools ---------- */
-const HOME_KEY = 'hbf-home';
+const HOME_KEY = NS + 'home';
 let homeInfo = (() => { try { return JSON.parse(localStorage.getItem(HOME_KEY) || 'null'); } catch (e) { return null; } })();
 const rpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw toErr(error); return data; };
 const home = {

@@ -21,3 +21,5 @@ This is a separate copy of the original Homebase, with its own site, its own dat
 
 ## Host
 The host (in `site_admins`) sees every home, can pause new homes, and can make a password reset code for anyone. They do this from the people button in the top corner.
+
+Try it first with made-up data: https://tlenk99.github.io/Homebase-friends/project-demo/ (nothing is saved).

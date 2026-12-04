@@ -1,0 +1,197 @@
+/* Homebase demo (?demo): a pretend database with a made-up home, so anyone can try the app
+   without an account. It stands in for vendor/supabase.js. Nothing leaves this browser tab and
+   nothing is saved: reloading starts the demo fresh. */
+(() => {
+'use strict';
+const ME = 'demo-alex', PARTNER = 'demo-jordan', HH = 'demo-home';
+const T = new Date();
+const pad = n => String(n).padStart(2, '0');
+const day = k => { const x = new Date(T); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
+const ago = h => new Date(Date.now() - h * 36e5).toISOString();
+const thisWeek = day(-((T.getDay() + 6) % 7));
+const nextFri = day((5 - T.getDay() + 7) % 7 || 7);
+
+/* ---------- photos for the memories, painted here so the demo needs no image files ---------- */
+function photo(c1, c2, emoji) {
+  try {
+    const cv = document.createElement('canvas'); cv.width = 480; cv.height = 360;
+    const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 480, 360);
+    gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, 480, 360);
+    g.globalAlpha = .18; g.fillStyle = '#fff';
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(60 + i * 80, 300 - (i % 3) * 40, 50 + (i % 2) * 30, 0, 7); g.fill(); }
+    g.globalAlpha = 1; g.font = '120px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(emoji, 240, 170);
+    return cv.toDataURL('image/jpeg', .8);
+  } catch (e) { return null; }
+}
+
+/* ---------- the made-up home ---------- */
+const docs = new Map();
+let tick = 0;
+const stamp = () => new Date(Date.UTC(2026, 0, 1) + (++tick) * 1000).toISOString();
+const put = (path, data) => docs.set(path, { coll: path.slice(0, path.lastIndexOf('/')), data, ts: stamp() });
+
+// to-dos and chores
+put('tasks/d1', { title: 'Take out the trash', list: 'todo', due: day(0), anchor: day(0), repeat: 'weekly', who: ME, done: false, createdBy: PARTNER, createdAt: ago(200) });
+put('tasks/d2', { title: 'Clean the bathroom', list: 'todo', due: day(-1), anchor: day(-1), repeat: 'weekly', who: 'both', done: false, createdBy: ME, createdAt: ago(300) });
+put('tasks/d3', { title: 'Make the bed', list: 'todo', due: day(0), anchor: day(0), repeat: 'daily', who: 'both', done: false, createdBy: ME, createdAt: ago(300) });
+put('tasks/d4', { title: 'Schedule an oil change', list: 'todo', due: day(3), anchor: day(3), repeat: 'none', who: ME, done: false, createdBy: PARTNER, createdAt: ago(20) });
+put('tasks/d5', { title: 'Return library books', list: 'todo', due: day(1), anchor: day(1), repeat: 'none', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(30) });
+put('tasks/d6', { title: 'Water the plants', list: 'todo', due: day(2), anchor: day(2), repeat: 'weekly', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(400) });
+put('tasks/d7', { title: 'Book flights for the holidays', list: 'todo', due: '', repeat: 'none', who: 'both', done: false, createdBy: ME, createdAt: ago(50) });
+// groceries
+const groc = [['Milk', 'dairy'], ['Eggs', 'dairy'], ['Coffee', ''], ['Bananas', 'produce'], ['Spinach', 'produce'], ['Dog treats', ''], ['Pasta', ''], ['Tortillas', '']];
+groc.forEach(([title], i) => put('tasks/g' + i, { title, list: 'grocery', who: 'both', done: i === 7, doneAt: i === 7 ? ago(2) : null, repeat: 'none', due: '', createdBy: i % 2 ? PARTNER : ME, createdAt: ago(10 + i) }));
+put('grocerystats/all', { items: Object.fromEntries([['coffee', 'Coffee', 9], ['milk', 'Milk', 8], ['eggs', 'Eggs', 7], ['bananas', 'Bananas', 6], ['bread', 'Bread', 5], ['dog food', 'Dog food', 4], ['avocados', 'Avocados', 4], ['yogurt', 'Yogurt', 3]]
+  .map(([k, name, n]) => [k, { name, n, last: ago(24 * n) }])) });
+// bills
+put('bills/b1', { name: 'Rent', amount: 1450, due: day(9), anchor: day(9), repeat: 'monthly', autopay: false, who: 'both', history: [{ due: day(-21), paidOn: day(-22), by: ME, amount: 1450 }] });
+put('bills/b2', { name: 'Electric', amount: 112.4, due: day(5), anchor: day(5), repeat: 'monthly', autopay: false, who: PARTNER, history: [] });
+put('bills/b3', { name: 'Car payment', amount: 285, due: day(-1), anchor: day(-1), repeat: 'monthly', autopay: false, who: PARTNER, history: [] });
+put('bills/b4', { name: 'Internet', amount: 70, due: day(12), anchor: day(12), repeat: 'monthly', autopay: true, who: ME, history: [{ due: day(-18), paidOn: day(-18), by: 'autopay', amount: 70 }] });
+put('bills/b5', { name: 'Streaming', amount: 15.49, due: day(17), anchor: day(17), repeat: 'monthly', autopay: true, who: ME, history: [] });
+put('bills/b6', { name: 'Car insurance', amount: 640, due: day(40), anchor: day(40), repeat: 'quarterly', autopay: false, who: 'both', history: [] });
+// calendar
+put('events/e1', { title: 'Dentist', kind: 'event', date: day(2), time: '10:30', end: '11:30', repeat: 'none', who: ME });
+put('events/e2', { title: 'Dinner at Lucia\'s', kind: 'date', date: nextFri, time: '19:00', repeat: 'none', who: 'both' });
+put('events/e3', { title: 'Jordan\'s birthday', kind: 'birthday', date: '1996-' + day(16).slice(5), repeat: 'yearly', who: PARTNER });
+put('events/e4', { title: 'Our anniversary', kind: 'anniversary', date: '2021-' + day(48).slice(5), repeat: 'yearly', who: 'both' });
+put('events/e5', { title: 'Game night at Sam\'s', kind: 'event', date: day(4), time: '18:00', repeat: 'none', who: 'both' });
+put('events/e6', { title: 'Biscuit to the vet', kind: 'event', date: day(6), time: '09:00', repeat: 'none', who: PARTNER });
+put('events/w1', { kind: 'work', title: 'Office', who: ME, repeat: 'weekly', days: [1, 2, 3, 4, 5], date: day(-30), time: '09:00', end: '17:00', skip: [] });
+put('events/w2', { kind: 'work', title: 'Hospital', who: PARTNER, repeat: 'weekly', days: [2, 3, 4, 6], date: day(-30), time: '13:00', end: '21:30', skip: [] });
+// notes between the two of them
+put('notes/n1', { text: 'Can you grab dog food on the way home? We\'re almost out 🐶', by: PARTNER, at: ago(3), likes: {} });
+put('notes/n2', { text: 'Thank you for making dinner last night. It was so good!', by: ME, at: ago(26), likes: { [PARTNER]: ago(25) } });
+put('notes/n3', { text: 'Plumber is coming Thursday between 1 and 3.', by: PARTNER, at: ago(50), likes: { [ME]: ago(49) } });
+// the dog's day: Jordan walked and fed Biscuit this morning
+put('mallie/' + day(0), { date: day(0), am: { walk: { by: PARTNER, at: ago(2.5), pee: true, poop: true }, fed: { by: ME, at: ago(2) } } });
+for (let k = 1; k < 7; k++) put('mallie/' + day(-k), { date: day(-k),
+  am: { walk: { by: k % 2 ? ME : PARTNER, at: ago(24 * k + 3), pee: true, poop: k % 3 !== 0 }, fed: { by: ME, at: ago(24 * k + 2) } },
+  pm: { walk: { by: k % 2 ? PARTNER : ME, at: ago(24 * k - 9), pee: true, poop: true }, fed: { by: PARTNER, at: ago(24 * k - 10) } } });
+// date ideas, check-ins, private list, teamwork this week
+put('ideas/i1', { title: 'Picnic in the park', cost: '$', notes: 'Bring the big blanket', done: false, createdBy: PARTNER, createdAt: ago(80) });
+put('ideas/i2', { title: 'Try the new taco place', cost: '$$', notes: '', done: false, createdBy: ME, createdAt: ago(40) });
+put('ideas/i3', { title: 'Pottery class', cost: '$$$', notes: 'Saturdays at 2', done: false, createdBy: PARTNER, createdAt: ago(10) });
+put(`checkins/${thisWeek}_${PARTNER}`, { week: thisWeek, by: PARTNER, plate: 'Three long shifts in a row', need: 'Could you handle dinner Wednesday?', thanks: 'Thanks for walking Biscuit every morning', at: ago(20) });
+put(`data/users/${ME}/p1`, { kind: 'gift', text: 'Jordan wants the green running jacket (size M)', at: ago(100) });
+put(`data/users/${ME}/p2`, { kind: 'mentioned', text: 'Mentioned wanting to see the lights downtown', at: ago(60) });
+[['task', 'Vacuumed the living room', ME, 30], ['task', 'Did the laundry', PARTNER, 28], ['task', 'Took out recycling', ME, 20], ['pet', 'Walked Biscuit', PARTNER, 3], ['task', 'Cleaned the kitchen', PARTNER, 12], ['task', 'Mowed the lawn', ME, 8]]
+  .forEach(([kind, title, by, h], i) => put('activity/a' + i, { by, kind, title, at: ago(h), week: thisWeek }));
+put('members/' + ME, { joinedAt: ago(2000) }); put('members/' + PARTNER, { joinedAt: ago(2000) });
+put('uiprefs/' + ME, { today: { order: [], hidden: [] } });
+setTimeout(() => {   // photos need the page's canvas, so paint them once it exists
+  [['Beach day', day(-12), '#4FB3D9', '#F6D38B', '🏖️', 'Summer trip'], ['Biscuit\'s first snow', day(-40), '#AFC6E9', '#F4F7FB', '🐕', ''],
+   ['Our first apartment', day(-365), '#E8A87C', '#C38D9E', '🏡', ''], ['Concert night', day(-70), '#41295A', '#2F0743', '🎶', ''],
+   ['Sunset hike', day(-5), '#FF7E5F', '#FEB47B', '⛰️', 'Summer trip']].forEach(([caption, date, a, b, e, album], i) => {
+    const p = photo(a, b, e); if (p) put('memories/m' + i, { caption, date, photo: p, album, by: i % 2 ? PARTNER : ME, at: ago(24 * (i + 1)) });
+  });
+}, 0);
+
+/* ---------- lights ---------- */
+const L = {
+  providers: ['govee'],
+  lights: [
+    { id: 'govee:1', provider: 'govee', name: 'Floor lamp', room: 'Living room', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 70, color: '#ffd9a0', reachable: true, sort: 0 },
+    { id: 'govee:2', provider: 'govee', name: 'TV light strip', room: 'Living room', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 40, color: '#8a2be2', reachable: true, sort: 1 },
+    { id: 'govee:3', provider: 'govee', name: 'Bedside lamp', room: 'Bedroom', caps: { color: true, brightness: [1, 100] }, is_on: false, brightness: 30, color: '#ffd9a0', reachable: true, sort: 2 },
+    { id: 'govee:4', provider: 'govee', name: 'Porch light', room: 'Outside', caps: { color: false, brightness: [1, 100] }, is_on: false, brightness: 100, color: null, reachable: true, sort: 3 }],
+  buttons: [{ id: 'btn_demo', name: 'Movie time', room: 'Living room' }],
+};
+const snap = () => JSON.parse(JSON.stringify(L));
+function lights(body) {
+  const a = body.action, ok = d => ({ data: d, error: null });
+  if (a === 'list' || a === 'refresh') return ok(snap());
+  if (a === 'set') { const l = L.lights.find(x => x.id === body.id); if (l) { if ('on' in body) l.is_on = !!body.on; if (body.brightness) { l.brightness = body.brightness; l.is_on = true; } if (body.color) { l.color = body.color; l.is_on = true; } } return ok(snap()); }
+  if (a === 'room') { L.lights.filter(l => body.room == null || l.room === body.room).forEach(l => { l.is_on = !!body.on; }); return ok({ ...snap(), errors: [] }); }
+  if (a === 'edit') { const x = [...L.lights, ...L.buttons].find(y => y.id === body.id); if (x) { x.name = String(body.name || x.name).slice(0, 40); x.room = String(body.room || '').slice(0, 40); } return ok(snap()); }
+  if (a === 'button_run') return ok({ ok: true });
+  if (a === 'button_del') { L.buttons = L.buttons.filter(x => x.id !== body.id); return ok(snap()); }
+  return ok({ error: 'This is the demo, so it can\'t connect real lights. Start your own Homebase to connect yours.' });
+}
+
+/* ---------- the pretend database client ---------- */
+const HOME = { id: HH, name: 'The Demo House', has_pet: true, pet_name: 'Biscuit', pet_kind: 'dog', lights_mode: 'simple', solo: false,
+  place: 'Austin, Texas', lat: 30.27, lon: -97.74, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago' };
+const MEMBERS = [{ user_id: ME, household: HH, name: 'Alex', color: '#0E7469' }, { user_id: PARTNER, household: HH, name: 'Jordan', color: '#C93D62' }];
+const merge = (a, b) => { if (!a || typeof a !== 'object' || !b || typeof b !== 'object') return b; const r = { ...a };
+  for (const [k, v] of Object.entries(b)) r[k] = v && typeof v === 'object' && !Array.isArray(v) && r[k] && typeof r[k] === 'object' ? merge(r[k], v) : v; return r; };
+const session = { user: { id: ME, email: 'alex@demo.homebase', user_metadata: { name: 'Alex' } }, access_token: 'demo' };
+const blobs = new Map();
+
+window.supabase = { createClient: () => {
+  const from = table => {
+    const st = { f: [] };
+    const api = {
+      select(c) { st.cols = c; return api; }, eq(k, v) { st.f.push([k, v]); return api; }, gte(k, v) { st.gte = v; return api; },
+      in(k, v) { st.inPaths = v; return api; }, order() { return api; }, range() { return api; }, limit() { return api; },
+      maybeSingle() { st.one = true; return api; }, single() { st.one = true; return api; },
+      update(v) { st.upd = v; return api; }, upsert() { st.noop = true; return api; }, insert() { st.noop = true; return api; }, delete() { st.noop = true; return api; },
+      then(res, rej) { return Promise.resolve(run()).then(res, rej); },
+    };
+    function run() {
+      if (st.noop) return { data: null, error: null };
+      if (table === 'households') {
+        if (st.upd) { const bad = st.upd.solo === true; if (!bad) Object.assign(HOME, st.upd);
+          return bad ? { data: null, error: { message: 'Only a home with one person can be set to "Just me".' } } : { data: null, error: null }; }
+        return { data: { ...HOME }, error: null };
+      }
+      if (table === 'members') {
+        if (st.upd) return { data: null, error: null };
+        const r = MEMBERS.filter(x => st.f.every(([k, v]) => x[k] === v)).map(x => ({ ...x }));
+        return st.one ? { data: r[0] || null, error: null } : { data: r, error: null };
+      }
+      if (table === 'docs') {
+        const c = (st.f.find(f => f[0] === 'coll') || [])[1];
+        const rows = [...docs].filter(([p, x]) => (st.inPaths ? st.inPaths.includes(p) : x.coll === c) && (!st.gte || x.ts >= st.gte));
+        return { data: rows.map(([path, x]) => st.cols === 'path' ? { path } : { path, data: x.data, updated_at: x.ts }), error: null };
+      }
+      return { data: st.one ? null : [], error: null };
+    }
+    return api;
+  };
+  const rpcs = {
+    is_site_admin: () => false,
+    vapid_public_key: () => '',
+    my_tokens: () => [{ cal: 'demo', quick: 'demo' }],
+    make_join_code: () => 'DEM-012',
+    make_reset_code: () => '000 000',
+    host_homes: () => [], host_settings: () => true,
+    leave_home: () => { location.href = './'; return null; },
+    doc_set: a => { put(a.p_path, a.p_data); return null; },
+    doc_update: a => { const x = docs.get(a.p_path); if (!x) throw { code: 'P0002', message: 'missing' }; x.data = merge(x.data, a.p_patch); x.ts = stamp(); return null; },
+    doc_delete: a => { docs.delete(a.p_path); return null; },
+  };
+  return {
+    auth: {
+      getSession: async () => ({ data: { session } }), refreshSession: async () => ({ data: { session } }),
+      getUser: async () => ({ data: { user: session.user } }),
+      onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
+      signOut: async () => { location.href = './'; return { error: null }; },
+      signInWithPassword: async () => ({ data: { session }, error: null }), signUp: async () => ({ data: { session }, error: null }),
+      updateUser: async () => ({ data: {}, error: null }),
+    },
+    from,
+    rpc: async (fn, a) => { try { const f = rpcs[fn]; return { data: f ? f(a || {}) : null, error: null }; } catch (e) { return { data: null, error: e }; } },
+    channel() { const ch = { on() { return ch; }, subscribe() { return ch; }, unsubscribe() {} }; return ch; },
+    removeChannel() {},
+    storage: { from: () => ({
+      upload: async (path, blob) => { blobs.set(path, URL.createObjectURL(blob)); return { error: null }; },
+      createSignedUrl: async path => ({ data: { signedUrl: blobs.get(path) || '' }, error: null }),
+      remove: async paths => { (paths || []).forEach(p => blobs.delete(p)); return { error: null }; },
+    }) },
+    functions: { invoke: async (name, o) => name === 'lights' ? lights((o && o.body) || {}) : ({ data: { error: 'Not available in the demo.' }, error: null }) },
+  };
+} };
+
+/* A strip across the top so nobody mistakes the demo for a real home. */
+document.addEventListener('DOMContentLoaded', () => {
+  const bar = document.createElement('div');
+  bar.className = 'demo-bar'; bar.setAttribute('role', 'note');
+  bar.innerHTML = '<span><b>Demo.</b> Made-up home. Try anything; nothing is saved.</span><a href="./">Start your own</a>';
+  const css = document.createElement('style');
+  css.textContent = '.demo-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top,0px));background:var(--accent);color:var(--accent-ink,#fff);font-size:13px;line-height:1.3}.demo-bar a{color:inherit;font-weight:700;white-space:nowrap;text-decoration:underline}';
+  document.head.append(css); document.body.prepend(bar);
+});
+window.HB_DEMO_INFO = { me: ME, partner: PARTNER };
+})();
