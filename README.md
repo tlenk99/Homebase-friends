@@ -2,6 +2,8 @@
 
 A shared home app for couples: calendar and work schedules, to-dos and repeating chores, groceries, bills, notes, a pet log, date nights and memories. It installs to the iPhone Home Screen and sends push alerts.
 
+**Open it:** https://tlenk99.github.io/Homebase-friends/
+
 This is a separate copy of the original Homebase, with its own site, its own database and its own functions. Nothing here touches the original app.
 
 ## How people use it
