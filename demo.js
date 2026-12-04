@@ -8,6 +8,8 @@ const T = new Date();
 const pad = n => String(n).padStart(2, '0');
 const day = k => { const x = new Date(T); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
 const ago = h => new Date(Date.now() - h * 36e5).toISOString();
+/** Today at a clock time, or half an hour ago if that hasn't happened yet. */
+const todayAt = (hh, mm) => { const x = new Date(); x.setHours(hh, mm, 0, 0); return new Date(Math.min(+x, Date.now() - 18e5)).toISOString(); };
 const thisWeek = day(-((T.getDay() + 6) % 7));
 const nextFri = day((5 - T.getDay() + 7) % 7 || 7);
 
@@ -65,7 +67,7 @@ put('notes/n1', { text: 'Can you grab dog food on the way home? We\'re almost ou
 put('notes/n2', { text: 'Thank you for making dinner last night. It was so good!', by: ME, at: ago(26), likes: { [PARTNER]: ago(25) } });
 put('notes/n3', { text: 'Plumber is coming Thursday between 1 and 3.', by: PARTNER, at: ago(50), likes: { [ME]: ago(49) } });
 // the dog's day: Jordan walked and fed Biscuit this morning
-put('mallie/' + day(0), { date: day(0), am: { walk: { by: PARTNER, at: ago(2.5), pee: true, poop: true }, fed: { by: ME, at: ago(2) } } });
+put('mallie/' + day(0), { date: day(0), am: { walk: { by: PARTNER, at: todayAt(7, 5), pee: true, poop: true }, fed: { by: ME, at: todayAt(7, 20) } } });
 for (let k = 1; k < 7; k++) put('mallie/' + day(-k), { date: day(-k),
   am: { walk: { by: k % 2 ? ME : PARTNER, at: ago(24 * k + 3), pee: true, poop: k % 3 !== 0 }, fed: { by: ME, at: ago(24 * k + 2) } },
   pm: { walk: { by: k % 2 ? PARTNER : ME, at: ago(24 * k - 9), pee: true, poop: true }, fed: { by: PARTNER, at: ago(24 * k - 10) } } });
