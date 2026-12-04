@@ -350,7 +350,8 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .field{display:flex;flex-direction:column;gap:5px}
 .field-label{font-size:13px;font-weight:600;color:var(--muted)}
 .hint{font-size:12px;color:var(--muted)}
-.field-toggle{flex-direction:row;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px;gap:12px}
+.field-toggle{display:flex;flex-direction:row;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:48px;gap:12px}
+.field-toggle>.switch{flex:none}
 .switch{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--surface-2);position:relative;flex:none;border:1px solid var(--line);transition:background .15s}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
 .switch:checked{background:var(--accent);border-color:var(--accent)}
@@ -707,7 +708,7 @@ const use=n=>window.claude&&window.claude.use?Promise.resolve(window.claude.use(
 function firstName(id){const n=S.profiles[id]&&S.profiles[id].name;return n?n.split(' ')[0]:'Partner';}
 function partnerFirst(){const p=S.members.find(m=>m.id!==S.me);return p?firstName(p.id):'your partner';}
 function whoName(w){if(!w||w==='both')return 'Both';if(w===S.me)return 'You';return firstName(w);}
-function whoChip(w){const c=h('span',{class:'chip'});const dot=h('i');
+function whoChip(w){if(SOLO())return null;const c=h('span',{class:'chip'});const dot=h('i');
   if(w&&w!=='both'&&S.profiles[w]) dot.style.background=S.profiles[w].color; else if(w==='both') dot.style.background='var(--heart)';
   c.append(dot,whoName(w)); return c;}
 function whoOpts(){const ids=new Set(S.members.map(m=>m.id)); if(S.me) ids.add(S.me);
@@ -891,7 +892,7 @@ const TODAY_SECTIONS=[['summary','Summary card'],['quick','Quick add'],['mallie'
   ['next7','Next 7 days'],['bigdays','Big days this month'],['teamwork','Done this week'],['datenight','Next date night']];
 /** This person's Today layout: their saved order and hidden sections, with any new sections added in their usual place. */
 function todayLayout(){
-  const ids=TODAY_SECTIONS.map(x=>x[0]).filter(x=>HAS_PET||x!=='mallie'), p=(S.uiprefs&&S.uiprefs.today)||{};
+  const ids=TODAY_SECTIONS.map(x=>x[0]).filter(x=>(HAS_PET||x!=='mallie')&&!(SOLO()&&['notes','teamwork','datenight'].includes(x))), p=(S.uiprefs&&S.uiprefs.today)||{};
   const order=Array.isArray(p.order)?p.order.filter((x,i,a)=>ids.includes(x)&&a.indexOf(x)===i):[];
   ids.forEach((id,i)=>{ if(!order.includes(id)) order.splice(Math.min(order.length,i),0,id); });
   return {order,hidden:Array.isArray(p.hidden)?p.hidden.filter(x=>ids.includes(x)):[]};
@@ -944,13 +945,13 @@ V.today={
     }
     if(B.foryou){
       const nudges=[];
-      if(S.me&&S.canWrite&&db&&!myCheckin()){
+      if(S.me&&S.canWrite&&db&&!SOLO()&&!myCheckin()){
         const other=S.checkins.find(c=>c.week===weekOf(T)&&c.by!==S.me);
         nudges.push(h('div',{class:'nudge'},h('span',{class:'lead heart'},icon('heart')),h('div',null,h('b',{text:'Weekly check-in'}),
           h('p',{text:other?`${whoName(other.by)} already answered. Three quick questions about the week ahead.`:'Three quick questions about the week ahead. Takes a minute.'}),
           h('div',{class:'btn-row'},h('button',{class:'btn small primary',onclick:openCheckin},'Answer')))));
       }
-      const soonBig=bigDays().filter(b=>b.days<=21&&b.e.who!==S.me);
+      const soonBig=SOLO()?[]:bigDays().filter(b=>b.days<=21&&b.e.who!==S.me);
       if(S.me&&soonBig.length){ const b=soonBig[0], gifts=S.mine.filter(x=>x.kind==='gift').length;
         nudges.push(h('div',{class:'nudge'},h('span',{class:'lead heart'},icon('gift')),h('div',null,
           h('b',{text:`${b.e.title} ${b.days===0?'is today':`is in ${b.days} day${b.days>1?'s':''}`}`}),
@@ -1245,8 +1246,10 @@ V.bills={
 /* US */
 V.us={
   mount(root){
-    root.append(h('div',{class:'hero'},h('h1',{text:'Us'}),h('p',{text:'Big days, date nights, and notes for each other.'})));
+    const solo=this.solo=SOLO();
+    root.append(h('div',{class:'hero'},h('h1',{text:solo?'Me':'Us'}),h('p',{text:solo?'Big days, memories, and your private list.':'Big days, date nights, and notes for each other.'})));
     this.big=h('div'); this.dates=h('div'); this.mem=h('div'); this.check=h('div'); root.append(this.big,this.dates,this.mem,this.check);
+    if(solo){ this.ideas=h('div'); this.notes=h('div'); this.sugg=null; this.priv=h('div'); root.append(this.priv); return; }
     // ideas card with static AI controls
     this.ideas=h('div'); this.sugg=h('div');
     const ideaCard=h('div',{class:'card'},this.ideas);
@@ -1266,11 +1269,15 @@ V.us={
     const big=bigDays();
     this.big.replaceChildren(section('Big days',big.length?h('div',{class:'card'},big.map(bigDayRow)):emptyCard('Add your big days.','Birthdays and your anniversary count down here and show on the calendar every year.'),
       S.canWrite?h('button',{class:'link',onclick:()=>openEvent(null,{kind:'birthday',repeat:'yearly'})},'+ Big day'):null));
+    if(this.solo!==SOLO()){ go('us'); return; }
+    if(this.solo){ this.mem.replaceChildren(memoriesSection()); }
+    else{
     this.dates.replaceChildren(section('Next date night',dateNightCard()));
     const past=S.events.filter(e=>e.kind==='date'&&isDate(e.date)&&e.date<today()&&(!e.repeat||e.repeat==='none')).sort((a,b)=>b.date.localeCompare(a.date));
     if(past.length) this.dates.append(h('p',{class:'hint',style:'margin:8px 4px 0',text:`${past.length} date night${past.length>1?'s':''} so far. Last one: ${past[0].title}, ${fmtDate(past[0].date)}.`}));
     this.mem.replaceChildren(memoriesSection());
     this.check.replaceChildren(checkinSection());
+    }
     // ideas
     const open=S.ideas.filter(i=>!i.done).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
     const doneCount=S.ideas.filter(i=>i.done).length;
@@ -1299,7 +1306,7 @@ V.us={
       h('div',{class:'group-label'},h('span',{class:'private-tag'},icon('lock'),'Only you can see this list')),
       mine.length?mine.map(p=>h('div',{class:'row'},h('span',{class:'lead heart'},icon(p.kind==='gift'?'gift':'heart')),
         h('button',{class:'row-main',onclick:()=>openPrivate(p)},h('span',{class:'row-title',text:p.text}),h('span',{class:'row-meta'},h('span',{text:kinds[p.kind]||'Note'}),h('span',{text:ago(p.at)}))))):
-        h('div',{class:'empty',text:'Gift ideas and little things they mention. Your partner never sees these.'})),
+        h('div',{class:'empty',text:SOLO()?'Gift ideas and things to remember. Only you see these.':'Gift ideas and little things they mention. Your partner never sees these.'})),
       h('button',{class:'link',onclick:()=>openPrivate()},'+ Add')));
   }
 };
@@ -1504,10 +1511,16 @@ async function openHome(){
     return h('div',{style:'display:flex;align-items:center;gap:10px'},dot,h('b',{text:m.name||'Someone'}),m.user_id===me?h('span',{class:'hint',text:'(you)'}):null); }));
   const nameSave=h('button',{class:'btn small',type:'button',onclick:async()=>{ const v=homeName.value.trim(); if(!v) return; nameSave.disabled=true;
     try{ await hb.home.update({name:v}); toast('Saved'); }catch(e){ toast(errText(e)); } nameSave.disabled=false; }},'Save');
-  box.append(group('Your home',h('label',{class:'field',for:'home-name'},h('span',{class:'field-label',text:'Home name'}),h('div',{style:'display:flex;gap:8px'},homeName,nameSave)),people));
+  const solo=h('input',{type:'checkbox',class:'switch',id:'home-solo'}); solo.checked=!!info.solo;
+  solo.addEventListener('change',async()=>{ solo.disabled=true;
+    try{ applyHome(await hb.home.update({solo:solo.checked})); toast(solo.checked?'Set to just you':'Partner features are back'); closeSheet(); renderTabs(); go(S.tab); openHome(); }
+    catch(e){ solo.checked=!solo.checked; toast(errText(e)); solo.disabled=false; } });
+  const soloRow=others.length?null:h('label',{class:'field-toggle',for:'home-solo'},
+    h('span',null,h('b',{style:'font-weight:500',text:'Just me'}),h('br'),h('span',{class:'hint',text:'No partner. Hides date nights, check-ins, notes for each other and invites. Turn it off any time to invite someone.'})),solo);
+  box.append(group('Your home',h('label',{class:'field',for:'home-name'},h('span',{class:'field-label',text:'Home name'}),h('div',{style:'display:flex;gap:8px'},homeName,nameSave)),people,soloRow));
 
   // invite
-  if((info.members||[]).length<6){
+  if((info.members||[]).length<6&&!info.solo){
     const slot=h('div',{style:'display:flex;flex-direction:column;gap:10px'});
     let code='';
     const make=h('button',{class:'btn primary',type:'button',onclick:async()=>{ make.disabled=true;
@@ -1575,6 +1588,8 @@ function applyHome(x){ if(!x) return; HOME=x; HAS_PET=x.has_pet!==false; PET=(HA
   PET_PHOTO=''; }
 applyHome(window.homebase&&window.homebase.home&&window.homebase.home.current());
 const lightsOn=()=>!HOME||!!HOME.lights_mode;
+/** "Just me": a home for one person, so partner things (date nights, check-ins, notes for each other, invites) are hidden. */
+const SOLO=()=>!!(HOME&&HOME.solo);
 /** The pet's photo, or a letter in a circle until someone adds one. */
 function petPhotoSrc(){ if(S.petPhoto) return S.petPhoto; if(PET_PHOTO) return PET_PHOTO;
   const c=((PET.match(/[A-Za-z0-9]/)||['?'])[0]).toUpperCase();
@@ -1769,10 +1784,10 @@ async function openAlerts(){
       HAS_PET?timeRow(`${PET} · evening`,PET_DOG?'If the walk or dinner is missing':'If dinner is missing','petPm'):null,
       timeRow('Bills due tomorrow','Skips bills on autopay','bills')),
     group('Plans',
-      row('Date night reminder','Before it starts','date',sel(BEFORE_OPTS,prefs.date.before,'Date night reminder',v=>{prefs.date.before=Number(v);save();})),
+      SOLO()?null:row('Date night reminder','Before it starts','date',sel(BEFORE_OPTS,prefs.date.before,'Date night reminder',v=>{prefs.date.before=Number(v);save();})),
       row('Big days heads-up','Birthdays and your anniversary','big',sel(BIG_OPTS,prefs.big.days,'Big days heads-up',v=>{prefs.big.days=Number(v);save();})),
-      row('Weekly check-in','Until you answer','checkin',sel(CHECKIN_OPTS,prefs.checkin.time,'Weekly check-in time',v=>{prefs.checkin.time=v;save();}))),
-    group(`Right away, when ${pname}…`,
+      SOLO()?null:row('Weekly check-in','Until you answer','checkin',sel(CHECKIN_OPTS,prefs.checkin.time,'Weekly check-in time',v=>{prefs.checkin.time=v;save();}))),
+    SOLO()?'':group(`Right away, when ${pname}…`,
       row('Leaves you a note','','note'),
       row('Plans a date night','','datePlanned'),
       row('Adds something for you','A task or calendar item','assigned'),
@@ -2167,6 +2182,7 @@ function openForm({title,fields,values={},onSave,onDelete,extra,onChange,saveLab
       else { input=h('input',{id,type:f.type||'text',placeholder:f.placeholder||'',autocomplete:'off'}); if(f.type==='number'){input.setAttribute('inputmode','decimal');input.step='0.01';input.min='0';} }
       if(v!=null&&f.type!=='select'&&f.type!=='who'&&f.type!=='person') input.value=v;
       wraps[f.key]=h('label',{class:'field',for:id},h('span',{class:'field-label',text:f.label}),input,f.hint?h('span',{class:'hint',text:f.hint}):null);
+      if((f.type==='who'||f.type==='person')&&SOLO()) wraps[f.key].hidden=true;
       if(f.quick&&!readOnly){ const T=today(), inp=input, set=val=>{inp.value=val;inp.dispatchEvent(new Event('change'));};
         const opts=[['Today',T],['Tomorrow',addDays(T,1)],['This weekend',wday(T)===6||wday(T)===0?T:nextWeekday(6)],['Next week',nextWeekday(1)]];
         wraps[f.key]=h('div',{class:'field'},wraps[f.key],h('div',{class:'qchips'},opts.map(([l,v])=>h('button',{type:'button',onclick:()=>set(v)},l)),
@@ -2182,7 +2198,7 @@ function openForm({title,fields,values={},onSave,onDelete,extra,onChange,saveLab
     else body.append(wraps[f.key]); used.add(f.key); }
   const collect=()=>{const o={};for(const f of rows){const el=f.input;
     o[f.key]=f.type==='days'?el.getValue():f.type==='toggle'?el.checked:f.type==='number'?(el.value===''?null:Number(el.value)):(f.type==='textarea'||f.type==='text'||!f.type)?el.value.trim():el.value;}return o;};
-  const refresh=()=>{const v=collect();for(const f of rows){ if(f.showIf){ const show=f.showIf(v); wraps[f.key].hidden=!show; if(f.pair&&wraps[f.key].parentElement.classList.contains('two')) wraps[f.key].parentElement.hidden=!show; } }};
+  const refresh=()=>{const v=collect();for(const f of rows){ if(f.showIf){ const show=f.showIf(v)&&!((f.type==='who'||f.type==='person')&&SOLO()); wraps[f.key].hidden=!show; if(f.pair&&wraps[f.key].parentElement.classList.contains('two')) wraps[f.key].parentElement.hidden=!show; } }};
   for(const f of rows) f.input.addEventListener('change',()=>{ if(onChange) onChange(f.key,collect(),(k,val)=>{const t=rows.find(r=>r.key===k); if(t) t.input.value=val;}); refresh(); });
   refresh();
   form.append(body,err); if(extra) form.append(extra);
@@ -2396,6 +2412,10 @@ function fabAction(){
     sample?{label:'Import a schedule',desc:'From a photo, screenshot or pasted text',icon:'upload',cls:'work',fn:openImport}:null].filter(Boolean)); }
   if(t==='lists') return openTask(null,{list:S.listTab});
   if(t==='bills') return openBill();
+  if(t==='us'&&SOLO()) return chooser('Add',[
+    {label:'Big day',desc:'A birthday or anniversary, every year',icon:'cake',cls:'heart',fn:()=>openEvent(null,{kind:'birthday',repeat:'yearly'})},
+    {label:'Memory',desc:'A photo with a caption',icon:'camera',cls:'heart',fn:()=>openMemory({album:S.memAlbum})},
+    {label:'Private note',desc:'Gift ideas and things to remember',icon:'lock',cls:'heart',fn:()=>openPrivate()}]);
   if(t==='us') return chooser('Add',[
     {label:'Big day',desc:'Birthday or anniversary, every year',icon:'cake',cls:'heart',fn:()=>openEvent(null,{kind:'birthday',repeat:'yearly'})},
     {label:'Date night',desc:'Put a date on the calendar',icon:'heart',cls:'heart',fn:()=>openEvent(null,{kind:'date',date:nextWeekday(5),time:'19:00'})},
@@ -2567,7 +2587,7 @@ function openLightsConnect(which){
 
 /* ---------- shell rendering ---------- */
 const TABS=[['today','Today','home'],['calendar','Calendar','cal'],['lists','Lists','list'],['bills','Bills','bill'],['lights','Lights','bulb'],['us','Us','heart']];
-function renderTabs(){ $('tabs').replaceChildren(...TABS.map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l))); }
+function renderTabs(){ $('tabs').replaceChildren(...TABS.map(([k,l,ic])=>[k,k==='us'&&SOLO()?'Me':l,ic]).map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l))); }
 function renderBanner(){
   const w=$('bannerWrap'); w.replaceChildren(); let msg='';
   if(window.homebase&&window.homebase.isOffline()) msg="You're offline. Showing your last saved copy; changes need a connection.";

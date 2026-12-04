@@ -274,7 +274,7 @@ async function runAutopay(household: string, T: string, bills: Doc[]) {
 
 // ---------- timed reminders ----------
 async function tick() {
-  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind");
+  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind,solo");
   let sent = 0;
   for (const hh of hhs ?? []) {
     const tz = hh.tz || "America/New_York";
@@ -343,7 +343,7 @@ async function tick() {
         }
       }
       // Date night, this person's chosen time before it (or 3 PM if no time is set)
-      if (p.date.on) {
+      if (p.date.on && !hh.solo) {
         for (const e of events.filter((e) => e.kind === "date" && eventDates(e, T, T).length)) {
           const target = e.time ? Math.max(0, toMin(e.time) - p.date.before) : 15 * 60;
           if (at(target) && await once(key(`date:${e.id}:${u}`))) {
@@ -352,7 +352,7 @@ async function tick() {
         }
       }
       // Monday check-in at this person's time, until they answer
-      if (p.checkin.on && wday(T) === 1 && at(p.checkin.time)) {
+      if (p.checkin.on && !hh.solo && wday(T) === 1 && at(p.checkin.time)) {
         const w = weekOf(T);
         if (!checkins.some((c) => c.week === w && c.by === u) && await once(key(`checkin:${u}`))) {
           sent += await deliver(u, { title: "Weekly check-in", body: "Three quick questions about the week ahead.", url: "./#us", tag: "checkin" });

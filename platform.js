@@ -198,6 +198,11 @@ function showNoHome() {
           } catch (e) { /* weather search is optional */ }
         }, 350);
       });
+      let solo = false;
+      const whoRow = el('div', { class: 'seg', role: 'group', 'aria-label': 'Who is this home for' });
+      const paintWho = () => whoRow.replaceChildren(...[[false, 'Me and a partner'], [true, 'Just me']].map(([k, l]) =>
+        el('button', { type: 'button', class: k === solo ? 'on' : '', 'aria-pressed': k === solo ? 'true' : 'false', text: l, onclick: () => { solo = k; paintWho(); } })));
+      paintWho();
       const hasPet = el('input', { type: 'checkbox', class: 'switch', id: 'su-pet', 'aria-label': 'We have a pet' });
       const petName = el('input', { type: 'text', id: 'su-petname', autocomplete: 'off', placeholder: 'Pet\'s name' });
       let kind = 'dog';
@@ -218,18 +223,26 @@ function showNoHome() {
             if (!name.value.trim()) throw new Error('Add your first name.');
             if (hasPet.checked && !petName.value.trim()) throw new Error('Add your pet\'s name, or turn the pet switch off.');
             if (!loc && city.value.trim().length >= 3) { try { loc = (await weather.search(city.value.trim()))[0] || null; } catch (e) { /* optional */ } }
-            const { error } = await sb.rpc('create_home', { p_home: home.value.trim(), p_name: name.value.trim(), p_has_pet: hasPet.checked,
+            const { data, error } = await sb.rpc('create_home', { p_home: home.value.trim(), p_name: name.value.trim(), p_has_pet: hasPet.checked,
               p_pet_name: petName.value.trim(), p_pet_kind: kind, p_place: loc ? loc.place : '', p_lat: loc ? loc.lat : null, p_lon: loc ? loc.lon : null,
               p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' });
             if (error) throw error;
             setIntent('');
+            if (solo) {
+              const r = await sb.from('households').update({ solo: true }).eq('id', data);
+              if (r.error) throw r.error;
+              resolve('created'); return;
+            }
             invite();
           } catch (e) { err.textContent = friendly(String(e && e.message || e)); btn.disabled = false; }
         } },
-          field('Your first name', name, 'su-name'), field('Home name', home, 'su-home'),
+          field('Your first name', name, 'su-name'),
+          el('div', { class: 'field' }, el('span', { class: 'field-label', text: 'Who is this home for?' }), whoRow,
+            el('span', { class: 'hint', text: '"Just me" hides partner things like date nights, check-ins and invites. You can change it later.' })),
+          field('Home name', home, 'su-home'),
           field('City, for weather', city, 'su-city'), cityList,
           el('label', { class: 'field field-toggle', for: 'su-pet' }, el('span', { text: 'We have a pet' }), hasPet), petBox,
-          el('p', { class: 'hint', text: 'Smart lights (Govee, LIFX, Philips Hue, Alexa) can be connected later: tap the people in the top corner.' }),
+          el('p', { class: 'hint', text: 'Smart lights (Govee, LIFX, Alexa) can be connected later in the Lights tab.' }),
           err, btn, el('button', { class: 'btn ghost', type: 'button', text: 'Back', onclick: choose }))));
     };
 
@@ -771,7 +784,7 @@ const home = {
   current: () => homeInfo,
   async info() {
     const [h, ms, host] = await Promise.all([
-      sb.from('households').select('id,name,has_pet,pet_name,pet_kind,lights_mode').eq('id', household).maybeSingle(),
+      sb.from('households').select('id,name,has_pet,pet_name,pet_kind,lights_mode,solo').eq('id', household).maybeSingle(),
       sb.from('members').select('user_id,name,color').eq('household', household),
       sb.rpc('is_site_admin')]);
     if (!h.data) return homeInfo;
@@ -781,7 +794,7 @@ const home = {
   },
   async update(fields) {
     await ready;
-    const ok = ['name', 'has_pet', 'pet_name', 'pet_kind'], row = {};
+    const ok = ['name', 'has_pet', 'pet_name', 'pet_kind', 'solo'], row = {};
     for (const k of ok) if (k in fields) row[k] = fields[k];
     const { error } = await sb.from('households').update(row).eq('id', household);
     if (error) throw toErr(error);
