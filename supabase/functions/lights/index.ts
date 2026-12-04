@@ -6,6 +6,7 @@
 //  - From Hue's sign-in page (GET, the Hue app's callback URL): ?code=...&state=...
 //  - From Siri (the quick function, with the cron secret): { type: "say", household, by, text }
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import Anthropic from "npm:@anthropic-ai/sdk";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -251,6 +252,77 @@ async function hueCallback(url: URL): Promise<string> {
   return "ok";
 }
 
+// ---------- floor plans: Claude reads a photo or drawing of the plan into rooms ----------
+const PLAN_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["width", "depth", "left", "top", "right", "bottom", "rooms"],
+  properties: {
+    width: { type: "number", description: "Overall width of the plan in metres" },
+    depth: { type: "number", description: "Overall depth (top to bottom) of the plan in metres" },
+    left: { type: "number", description: "Where the plan's left outer wall is, as a fraction (0 to 1) of the picture's width" },
+    top: { type: "number", description: "Where the plan's top outer wall is, as a fraction (0 to 1) of the picture's height" },
+    right: { type: "number", description: "Where the plan's right outer edge is, as a fraction (0 to 1) of the picture's width" },
+    bottom: { type: "number", description: "Where the plan's bottom outer edge is, as a fraction (0 to 1) of the picture's height" },
+    rooms: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["name", "x", "z", "w", "d", "outside"],
+        properties: {
+          name: { type: "string" },
+          x: { type: "number", description: "Metres from the plan's left edge to the room's left edge" },
+          z: { type: "number", description: "Metres from the plan's top edge to the room's top edge" },
+          w: { type: "number", description: "Room width in metres (left to right)" },
+          d: { type: "number", description: "Room depth in metres (top to bottom)" },
+          outside: { type: "boolean", description: "True for balconies, patios, porches, decks, yards" },
+        },
+      },
+    },
+  },
+};
+async function readPlan(image: string, lightRooms: string[]) {
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) throw new Fail("ai_off", 503);
+  if (!/^[A-Za-z0-9+/=]+$/.test(image) || image.length > 2_500_000) throw new Fail("That picture is too big or not a picture. Try a smaller one.");
+  const client = new Anthropic();
+  const prompt = `This is a floor plan of someone's home. Map it as axis-aligned rectangles, in metres.
+Coordinates: origin at the top-left corner of the whole plan, x to the right, z downward (towards the bottom of the picture).
+Use dimensions printed on the plan when there are any (convert feet and inches to metres). Otherwise estimate from doors (about 0.8 m wide) and typical furniture.
+One rectangle per room; for an L-shaped or odd room, use its largest rectangle, and keep rooms from overlapping. Leave out closets smaller than about 1.5 square metres.
+Name each room as the plan does, in plain words (e.g. "Living room", "Bedroom 2", "Primary bath").${lightRooms.length ? `
+This home's smart lights are in rooms named: ${lightRooms.map((r) => JSON.stringify(r)).join(", ")}. When one of those is clearly a room on the plan, use exactly that name for it.` : ""}
+If the picture isn't a floor plan, return an empty rooms list.`;
+  const res = await client.beta.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { format: { type: "json_schema", schema: PLAN_SCHEMA } },
+    messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } },
+      { type: "text", text: prompt },
+    ] }],
+  } as any);
+  if (res.stop_reason === "refusal") throw new Fail("Couldn't read that picture. Try a clearer floor plan.", 422);
+  if (res.stop_reason === "max_tokens") throw new Fail("That plan has too much in it to read. Try a simpler picture.", 422);
+  const text = (res.content as any[]).filter((b) => b.type === "text").map((b) => b.text).join("");
+  let out: any;
+  try { out = JSON.parse(text); } catch { throw new Fail("Couldn't read that picture. Try a clearer floor plan.", 422); }
+  const num = (v: unknown, lo: number, hi: number) => Math.max(lo, Math.min(hi, Number(v) || 0));
+  const rooms = (Array.isArray(out.rooms) ? out.rooms : []).slice(0, 40).map((r: any) => ({
+    name: String(r.name || "Room").replace(/\s+/g, " ").trim().slice(0, 30) || "Room",
+    x: num(r.x, 0, 80), z: num(r.z, 0, 80), w: num(r.w, 0.6, 40), d: num(r.d, 0.6, 40), outside: !!r.outside,
+  })).filter((r: any) => r.w * r.d >= 0.8);
+  if (!rooms.length) throw new Fail("That doesn't look like a floor plan. Try a picture of the plan itself.", 422);
+  // the same name twice gets a number
+  const seen = new Map<string, number>();
+  for (const r of rooms) { const n = (seen.get(r.name) || 0) + 1; seen.set(r.name, n); if (n > 1) r.name = `${r.name} ${n}`; }
+  const crop = { l: num(out.left, 0, 1), t: num(out.top, 0, 1), r: num(out.right, 0, 1), b: num(out.bottom, 0, 1) };
+  return { width: num(out.width, 1, 80), depth: num(out.depth, 1, 80), rooms,
+    crop: crop.r - crop.l > 0.2 && crop.b - crop.t > 0.2 ? crop : null };
+}
+
 // ---------- a home's lights ----------
 async function keyFor(household: string, provider: string) {
   const { data } = await admin.rpc("fl_secret_get", { p_household: household, p_kind: provider });
@@ -410,7 +482,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method === "GET") {         // back from Hue's sign-in page
     const url = new URL(req.url);
-    if (!url.searchParams.has("state")) return reply({ ok: true });
+    if (!url.searchParams.has("state")) return reply({ ok: true, hue: !!(Deno.env.get("HUE_CLIENT_ID") && Deno.env.get("HUE_CLIENT_SECRET")), ai: !!Deno.env.get("ANTHROPIC_API_KEY") });
     let result = "error";
     try { result = await hueCallback(url); } catch (e) { console.warn("[lights] hue callback", errText(e)); }
     return new Response(null, { status: 302, headers: { Location: `${APP_URL}?hue=${result}#lights` } });
@@ -492,6 +564,20 @@ Deno.serve(async (req) => {
       if (text.length > 30000) throw new Fail("That layout is too big to save.");
       await admin.from("fl_sync").upsert({ household: hh, layout: b.layout ?? null }, { onConflict: "household" });
       return reply({ ok: true });
+    }
+    if (a === "plan_read") {
+      const rooms = Array.isArray(b.rooms) ? b.rooms.map((r: unknown) => String(r).slice(0, 30)).slice(0, 40) : [];
+      return reply(await readPlan(String(b.image || ""), rooms));
+    }
+    if (a === "plan_save") {      // the plan picture shown under the 3D home while editing
+      const img = b.image == null ? null : String(b.image);
+      if (img && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > 600_000)) throw new Fail("That picture is too big to keep.");
+      await admin.from("fl_sync").upsert({ household: hh, plan_image: img }, { onConflict: "household" });
+      return reply({ ok: true });
+    }
+    if (a === "plan_get") {
+      const { data } = await admin.from("fl_sync").select("plan_image").eq("household", hh).maybeSingle();
+      return reply({ image: data?.plan_image ?? null });
     }
     if (a === "hue_start") return reply({ url: await hueStart(hh) });
     if (a === "button_run") return reply({ ok: true, name: await runButton(hh, String(b.id)) });

@@ -163,12 +163,16 @@ button{cursor:pointer}
 /* the 3D home (home3d.js) */
 .lt-viewbar{display:flex;gap:10px;align-items:center;margin:4px 0 12px}
 .lt-viewbar .seg{flex:1}
-.h3d{position:relative;aspect-ratio:1/1.08;max-height:64vh;min-height:300px;width:100%;border-radius:var(--radius,18px);overflow:hidden;background:var(--surface-2);touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid var(--line)}
+.h3d{isolation:isolate;position:relative;aspect-ratio:1/1.08;max-height:64vh;min-height:300px;width:100%;border-radius:var(--radius,18px);overflow:hidden;background:var(--surface-2);touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid var(--line)}
 .h3d canvas{display:block}
 .h3d-tools{position:absolute;top:10px;right:10px;left:10px;display:flex;gap:8px;justify-content:flex-end;pointer-events:none;z-index:2}
 .h3d-tools>*{pointer-events:auto}
 .h3d-tools .btn{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .h3d-hint{position:absolute;left:10px;right:10px;bottom:10px;text-align:center;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--surface) 86%,transparent);border-radius:10px;padding:7px 10px;pointer-events:none;z-index:2}
+.h3d-size{position:absolute;left:10px;right:10px;bottom:68px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--surface) 86%,transparent);border-radius:10px;padding:6px 12px;z-index:2}
+.h3d-size input{flex:1;accent-color:var(--accent)}
+.plan-pick{display:flex;flex-direction:column;align-items:center;gap:8px;border:1.5px dashed var(--line);border-radius:14px;padding:18px 12px;text-align:center}
+.plan-pick img{max-width:100%;max-height:180px;border-radius:8px}
 .h3d-msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--muted);font-size:14px}
 .h3d-room{display:flex;align-items:center;gap:5px;font:600 11px/1 var(--font-body);color:#fff;background:rgba(12,16,22,.62);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 9px;white-space:nowrap;pointer-events:auto;cursor:pointer}
 .h3d-room .dot{width:6px;height:6px;border-radius:50%;background:#9aa3ad;opacity:.7}
@@ -2472,6 +2476,57 @@ async function lightsCall(body){
   if(data&&data.error) throw new Error(data.error);
   return data;
 }
+/* FLOOR PLAN: a picture of the home's plan reshapes the 3D rooms. Claude reads the rooms from it when the
+   lights service has a Claude key; without one, the picture lies under the home to drag rooms over. */
+async function loadPlanImage(){
+  try{
+    if(LT.planImg===undefined||LT.planImg===null){ const d=await lightsCall({action:'plan_get'}); LT.planImg=d.image||null; }
+    if(LT.planImg&&LT.h3d) LT.h3d.setPlanImage(LT.planImg);
+  }catch(e){}
+}
+async function planPictures(file){
+  if(!/^image\//.test(file.type||'image/')) throw new Error('Choose a picture (JPG, PNG or a screenshot) of the floor plan.');
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("Homebase can't open that picture. Try a JPG or PNG.")); i.src=url; });
+    const draw=(max,q)=>{ const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)); const c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(img.naturalWidth*k)); c.height=Math.max(1,Math.round(img.naturalHeight*k));
+      const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(img,0,0,c.width,c.height); return c.toDataURL('image/jpeg',q); };
+    let small=draw(900,0.72); if(small.length>580000) small=draw(640,0.6);
+    return {big:draw(1600,0.85).split(',')[1],small,aspect:img.naturalHeight/img.naturalWidth};
+  } finally { URL.revokeObjectURL(url); }
+}
+function openFloorPlan(){
+  const has=!!(LT.h3d&&LT.h3d.hasPlan);
+  const file=h('input',{type:'file',accept:'image/*',style:'display:none'});
+  const err=h('p',{class:'auth-err',role:'alert'});
+  const status=h('p',{class:'hint',role:'status',style:'margin:0'});
+  const pick=h('button',{class:'btn primary',type:'button',onclick:()=>file.click()},has?'Choose a new picture':'Choose a picture');
+  const preview=has&&LT.planImg?h('img',{alt:'Your floor plan'}):null; if(preview) preview.src=LT.planImg;
+  file.onchange=async()=>{ const f=file.files&&file.files[0]; if(!f||!LT.h3d) return;
+    err.textContent=''; pick.disabled=true; pick.textContent='Reading your plan…'; status.textContent='Finding the rooms. This can take up to a minute.';
+    try{
+      const p=await planPictures(f);
+      const rooms=[...new Set(((LT.data&&LT.data.lights)||[]).map(l=>l.room).filter(Boolean))];
+      let res=null;
+      try{ res=await lightsCall({action:'plan_read',image:p.big,rooms}); }catch(e){ if(e.message!=='ai_off') throw e; }
+      if(!LT.h3d) return;
+      if(res) LT.h3d.usePlan(res); else LT.h3d.tracePlan(p.aspect);
+      LT.planImg=p.small; LT.h3d.setPlanImage(p.small);
+      lightsCall({action:'plan_save',image:p.small}).catch(e=>toast(e.message));
+      closeSheet();
+      toast(res?`Built ${res.rooms.length} room${res.rooms.length===1?'':'s'} from your plan. Now drag each light to where it is.`:'Your plan is under the home now. Drag the rooms over it to match.');
+      V.lights.paint();
+    }catch(e){ err.textContent=e.message; status.textContent=''; pick.disabled=false; pick.textContent=has?'Choose a new picture':'Choose a picture'; file.value=''; }
+  };
+  const remove=has?armedBtn('Remove plan',()=>{ LT.h3d&&LT.h3d.removePlan(); LT.planImg=null; lightsCall({action:'plan_save',image:null}).catch(()=>{}); closeSheet(); toast('Floor plan removed'); V.lights.paint(); }):null;
+  shell('Your floor plan',h('div',{style:'display:flex;flex-direction:column;gap:12px'},
+    h('p',{style:'margin:0',text:'Add a picture of your floor plan, like a screenshot from your lease or the listing, or a photo of a sketch. Homebase reshapes the 3D home to match: the rooms, their sizes and where they sit.'}),
+    h('div',{class:'plan-pick'},preview,pick,window.HB_DEMO?h('button',{class:'btn small',type:'button',onclick:async(e)=>{ e.target.disabled=true;
+      try{ const bl=await (await fetch('demo-plan.jpg')).blob(); const dt=new DataTransfer(); dt.items.add(new File([bl],'plan.jpg',{type:'image/jpeg'})); file.files=dt.files; file.onchange(); }catch(x){ err.textContent="Couldn't load the sample plan."; } }},'Use the sample plan'):null,file,status),err,
+    h('p',{class:'hint',style:'margin:0',text:'Plans with measurements printed on them come out the most accurate. Afterwards, drag rooms and lights to fine-tune.'})),
+    h('div',{class:'sheet-foot'},remove||h('span'),h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Close')));
+}
 const PROVIDER_NAMES={govee:'Govee',lifx:'LIFX',hue:'Philips Hue'};
 const LIGHT_COLORS=[['#ffd9a0','Warm white'],['#ffffff','White'],['#ff0000','Red'],['#ff7a00','Orange'],['#00c853','Green'],['#0050ff','Blue'],['#8a2be2','Purple'],['#ff4fa3','Pink']];
 async function checkHueReturn(){
@@ -2492,12 +2547,20 @@ V.lights={
   view3d(d){
     if(!LT.h3dHost) LT.h3dHost=h('div',{class:'h3d'});
     const host=LT.h3dHost;
-    host.querySelectorAll('.h3d-tools,.h3d-hint').forEach(x=>x.remove());
+    host.querySelectorAll('.h3d-tools,.h3d-hint,.h3d-size').forEach(x=>x.remove());
     const tools=h('div',{class:'h3d-tools'});
     if(LT.editing){
-      tools.append(armedBtn('Start over',()=>{ LT.h3d&&LT.h3d.reset(); toast('Layout reset'); }),
+      tools.append(h('button',{class:'btn small',type:'button',onclick:()=>openFloorPlan()},'Floor plan'),
+        armedBtn('Start over',()=>{ LT.h3d&&LT.h3d.reset(); LT.planImg=null; lightsCall({action:'plan_save',image:null}).catch(()=>{}); toast('Layout reset'); this.paint(); }),
         h('button',{class:'btn small primary',type:'button',onclick:()=>{ LT.editing=false; LT.h3d&&LT.h3d.setEditing(false); this.paint(); }},'Done'));
       host.append(tools,h('div',{class:'h3d-hint',text:'Drag lights and rooms to where they really are. Drag a room\'s corner to resize it.'}));
+      if(LT.h3d&&LT.h3d.hasPlan){
+        const r=h('input',{type:'range',min:'3',max:'30',step:'0.1','aria-label':'Floor plan picture size'});
+        r.value=String(LT.h3d.planWidth()||10);
+        r.oninput=()=>LT.h3d&&LT.h3d.planWidth(+r.value);
+        r.onchange=()=>LT.h3d&&LT.h3d.savePlanSize();
+        host.append(h('label',{class:'h3d-size'},h('span',{text:'Plan size'}),r));
+      }
     } else {
       if(LT.room!=null) tools.append(h('button',{class:'btn small',type:'button',onclick:()=>{ LT.room=null; LT.h3d&&LT.h3d.frame(); this.paint(); }},'All rooms'));
       else tools.append(h('button',{class:'btn small',type:'button',onclick:()=>LT.h3d&&LT.h3d.frame()},'Fit'));
@@ -2517,6 +2580,8 @@ V.lights={
         onRoom:r=>{ LT.room=r; LT.h3d&&LT.h3d.focus(r); this.paint(); },
         save:layout=>saveLayout(layout)});
       LT.h3d.setEditing(LT.editing);
+      if(LT.h3d.hasPlan) loadPlanImage();
+      if(LT.editing) this.paint();
     }).catch(e=>{ LT.h3dLoading=false; console.warn(e); msg.textContent="The 3D view can't run on this device. The list still works."; });
     return host;
   },

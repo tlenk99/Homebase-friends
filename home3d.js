@@ -19,6 +19,7 @@ const norm = (s) => String(s || '').toLowerCase();
 // rooms: what kind each one is (from its name), and how big it starts out
 // ---------------------------------------------------------------------------
 const KINDS = [
+  [/closet|pantry|storage|wardrobe|walk-in|mech/, 'closet'],
   [/out|porch|patio|yard|garden|deck|balcon|terrace|driveway|front door|backyard/, 'outside'],
   [/kitchen/, 'kitchen'], [/dining/, 'dining'], [/bath|toilet|powder|restroom|shower|wc\b/, 'bath'],
   [/bed|guest|nursery|kid|master|primary|sleep/, 'bedroom'], [/office|study|den|work/, 'office'],
@@ -27,8 +28,8 @@ const KINDS = [
 ];
 const kindOf = (name) => (KINDS.find(([re]) => re.test(norm(name))) || [0, 'room'])[1];
 const SIZE = { bedroom: [3.7, 3.5], living: [5, 4.2], kitchen: [3.8, 3.2], dining: [3.4, 3.2], bath: [2.6, 2.3], office: [3.1, 3],
-  hall: [3, 1.8], laundry: [2.3, 2], garage: [5.4, 5.4], room: [3.6, 3.4], outside: [4, 2.2] };
-const ORDER = ['living', 'kitchen', 'dining', 'room', 'office', 'bedroom', 'bath', 'hall', 'laundry', 'garage'];
+  hall: [3, 1.8], laundry: [2.3, 2], garage: [5.4, 5.4], room: [3.6, 3.4], outside: [4, 2.2], closet: [1.6, 1.4] };
+const ORDER = ['living', 'kitchen', 'dining', 'room', 'office', 'bedroom', 'bath', 'closet', 'hall', 'laundry', 'garage'];
 const OTHER = 'Other';
 
 /** A starting plan: indoor rooms packed into a tidy rectangle, outdoor ones along the front. */
@@ -81,6 +82,7 @@ export function autoRooms(names) {
 function furnish(kind, w, d) {
   const I = [];
   const S = { lamp: [], floor: [], ceiling: [{ x: w / 2, z: d / 2 }], pendant: [], strip: [], sconce: [] };
+  if (kind === 'closet' || w < 1.8 || d < 1.5) return { items: I, spots: S };   // too small for furniture
   const add = (type, x, z, rot = 0, extra = {}) => I.push({ type, x, z, rot, ...extra });
   if (kind === 'bedroom') {
     const [bw, bd] = w < 3 ? [1.37, 1.9] : [1.52, 2.03];
@@ -318,10 +320,11 @@ export function mount3d(host, opts) {
     const saved = raw && raw.rooms && typeof raw.rooms === 'object' ? raw.rooms : {};
     const auto = autoRooms(names);
     const rooms = {};
-    const known = names.filter((n) => saved[n] && Number.isFinite(saved[n].x));
+    const known = [...names.filter((n) => saved[n] && Number.isFinite(saved[n].x)),
+      ...Object.keys(saved).filter((n) => !names.includes(n) && saved[n] && saved[n].extra && Number.isFinite(saved[n].x))];
     for (const n of known) rooms[n] = { ...saved[n] };
     // rooms that are new since the layout was saved go to the right of the home
-    if (known.length && known.length < names.length) {
+    if (known.length && names.some((n) => !rooms[n])) {
       let x = Math.max(...known.map((n) => rooms[n].x + rooms[n].w));
       let z = Math.min(...known.map((n) => rooms[n].z));
       for (const n of names.filter((m) => !rooms[m])) {
@@ -330,7 +333,8 @@ export function mount3d(host, opts) {
         z += d;
       }
     } else if (!known.length) Object.assign(rooms, auto);
-    layout = { v: 1, rooms, lights: raw && raw.lights && typeof raw.lights === 'object' ? { ...raw.lights } : {} };
+    layout = { v: 1, rooms, lights: raw && raw.lights && typeof raw.lights === 'object' ? { ...raw.lights } : {},
+      plan: raw && raw.plan && Number.isFinite(raw.plan.w) ? { ...raw.plan } : null };
   }
 
   function disposeTree(o) {
@@ -357,7 +361,7 @@ export function mount3d(host, opts) {
     const old = R.get(name);
     if (old) { disposeTree(old.group); roomsGroup.remove(old.group); }
     const rect = layout.rooms[name];
-    const kind = kindOf(name);
+    const kind = rect.kind || kindOf(name);
     const group = new THREE.Group();
     group.position.set(rect.x, 0, rect.z);
     const { items, spots } = furnish(kind, rect.w, rect.d);
@@ -882,6 +886,43 @@ export function mount3d(host, opts) {
     setTimeout(() => (moved = false), 0);
   }
 
+  // ---------- floor plan: the picture under the home while editing, and rooms read from it ----------
+  let planMesh = null;
+  let planUrl = null;
+  function placePlan() {
+    if (!planMesh || !layout.plan) return;
+    const p = layout.plan;
+    planMesh.scale.set(p.w, p.d, 1);
+    planMesh.position.set(p.x + p.w / 2, 0.03, p.z + p.d / 2);
+    planMesh.visible = editing;
+    invalidate();
+  }
+  function setPlanImage(url) {
+    planUrl = url || null;
+    if (planMesh) { scene.remove(planMesh); planMesh.geometry.dispose(); planMesh.material.map?.dispose(); planMesh.material.dispose(); planMesh = null; }
+    if (!planUrl) { invalidate(); return; }
+    new THREE.TextureLoader().load(planUrl, (tex) => {
+      if (url !== planUrl) return;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      planMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.72, depthWrite: false }));
+      planMesh.rotation.x = -Math.PI / 2;
+      planMesh.renderOrder = 2;
+      scene.add(planMesh);
+      placePlan();
+    });
+  }
+  /** Line up edges that are nearly the same, so neighbouring rooms share one wall (and get a door). */
+  function tidy(rooms) {
+    for (const [a, b] of [['x', 'w'], ['z', 'd']]) {
+      const edges = rooms.flatMap((r) => [r[a], r[a] + r[b]]).sort((p, q) => p - q);
+      const groups = [];
+      for (const e of edges) { const g = groups[groups.length - 1]; if (g && e - g[g.length - 1] < 0.25) g.push(e); else groups.push([e]); }
+      const to = (v) => { const g = groups.find((gr) => gr.some((e) => Math.abs(e - v) < 1e-6)); return snap(g.reduce((s2, e) => s2 + e, 0) / g.length); };
+      for (const r of rooms) { const lo = to(r[a]), hi = to(r[a] + r[b]); r[a] = lo; r[b] = Math.max(0.6, snap(hi - lo)); }
+    }
+    return rooms;
+  }
+
   // ---------- start ----------
   applyTheme();
   setLayout(opts.layout);
@@ -910,10 +951,56 @@ export function mount3d(host, opts) {
     setEditing(on) {
       editing = !!on;
       host.classList.toggle('h3d-editing', editing);
+      if (planMesh) planMesh.visible = editing;
       invalidate();
     },
+    /** Rooms Claude read from a floor plan: { width, depth, rooms: [{ name, x, z, w, d, outside }] } in metres. */
+    usePlan(res) {
+      const ox = -res.width / 2, oz = -res.depth / 2;
+      const list = tidy(res.rooms.map((r) => ({ name: r.name, x: ox + r.x, z: oz + r.z, w: r.w, d: r.d, outside: r.outside })));
+      const rooms = {};
+      for (const r of list) rooms[r.name] = { x: r.x, z: r.z, w: r.w, d: r.d, extra: true, ...(r.outside ? { kind: 'outside' } : {}) };
+      // where the picture goes: the plan's outer walls sit inside the picture's margins
+      const c = res.crop;
+      const plan = c ? { w: res.width / (c.r - c.l), d: res.depth / (c.b - c.t) } : { w: res.width, d: res.depth };
+      plan.x = ox - (c ? c.l * plan.w : 0); plan.z = oz - (c ? c.t * plan.d : 0);
+      setLayout({ v: 1, rooms, lights: {}, plan });
+      rebuild();
+      placePlan();
+      frame(true);
+      opts.save?.(JSON.parse(JSON.stringify(layout)));
+    },
+    /** No reading available: lay the picture under the home, sized to it, to drag rooms over. */
+    tracePlan(aspect) {
+      const b = bounds();
+      const w = Math.max(b.w, 5);
+      layout.plan = { x: b.cx - w / 2, z: b.cz - (w * aspect) / 2, w, d: w * aspect };
+      placePlan();
+      opts.save?.(JSON.parse(JSON.stringify(layout)));
+    },
+    planWidth(w) {
+      const p = layout.plan;
+      if (!p) return null;
+      if (w == null) return p.w;
+      const cx = p.x + p.w / 2, cz = p.z + p.d / 2, k = p.d / p.w;
+      p.w = clamp(w, 2, 60); p.d = p.w * k; p.x = cx - p.w / 2; p.z = cz - p.d / 2;
+      placePlan();
+      return p.w;
+    },
+    savePlanSize() { opts.save?.(JSON.parse(JSON.stringify(layout))); },
+    removePlan() {
+      layout.plan = null;
+      for (const [n, r] of Object.entries(layout.rooms)) if (r.extra && !roomNames().includes(n)) delete layout.rooms[n];
+      setPlanImage(null);
+      rebuild();
+      frame(true);
+      opts.save?.(JSON.parse(JSON.stringify(layout)));
+    },
+    setPlanImage,
+    get hasPlan() { return !!layout.plan; },
     reset() {
-      layout = { v: 1, rooms: autoRooms(roomNames()), lights: {} };
+      layout = { v: 1, rooms: autoRooms(roomNames()), lights: {}, plan: null };
+      setPlanImage(null);
       rebuild();
       frame(true);
       opts.save?.(JSON.parse(JSON.stringify(layout)));

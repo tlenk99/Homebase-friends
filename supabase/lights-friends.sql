@@ -77,3 +77,4 @@ create trigger fl_forget_home after delete on public.households for each row exe
 
 -- the 3D home on the Lights tab: where each room and light sits (saved by the lights function)
 alter table public.fl_sync add column if not exists layout jsonb;
+alter table public.fl_sync add column if not exists plan_image text;   -- a small copy of the floor plan picture

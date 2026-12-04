@@ -112,6 +112,15 @@ function lights(body) {
   if (a === 'edit') { const x = [...L.lights, ...L.buttons].find(y => y.id === body.id); if (x) { x.name = String(body.name || x.name).slice(0, 40); x.room = String(body.room || '').slice(0, 40); } return ok(snap()); }
   if (a === 'button_run') return ok({ ok: true });
   if (a === 'layout') { L.layout = body.layout || null; return ok({ ok: true }); }
+  // the demo's floor plan reader always "reads" the sample plan (demo-plan.jpg)
+  if (a === 'plan_read') return new Promise(r => setTimeout(() => r(ok({ width: 10.4, depth: 10.2, crop: { l: 70 / 1076, t: 70 / 1098, r: 1006 / 1076, b: 988 / 1098 }, rooms: [
+    { name: 'Bedroom', x: 0, z: 0, w: 3.8, d: 3.6, outside: false }, { name: 'Bath', x: 0, z: 3.6, w: 2.4, d: 2.2, outside: false },
+    { name: 'Hall', x: 2.4, z: 3.6, w: 1.4, d: 2.2, outside: false }, { name: 'Office', x: 0, z: 5.8, w: 3.8, d: 2.6, outside: false },
+    { name: 'Living room', x: 3.8, z: 0, w: 4, d: 4.6, outside: false }, { name: 'Kitchen', x: 7.8, z: 0, w: 2.6, d: 4.6, outside: false },
+    { name: 'Dining', x: 3.8, z: 4.6, w: 3.6, d: 3.8, outside: false }, { name: 'Laundry', x: 7.4, z: 4.6, w: 3, d: 1.8, outside: false },
+    { name: 'Entry', x: 7.4, z: 6.4, w: 3, d: 2, outside: false }, { name: 'Outside', x: 3.8, z: 8.4, w: 3.6, d: 1.8, outside: true }] })), window.HB_CAPTURE ? 0 : 1800));
+  if (a === 'plan_save') { L.planImage = body.image || null; return ok({ ok: true }); }
+  if (a === 'plan_get') return ok({ image: L.planImage || null });
   if (a === 'button_del') { L.buttons = L.buttons.filter(x => x.id !== body.id); return ok(snap()); }
   return ok({ error: 'This is the demo, so it can\'t connect real lights. Start your own Homebase to connect yours.' });
 }
