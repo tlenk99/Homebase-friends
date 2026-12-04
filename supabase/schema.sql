@@ -973,3 +973,11 @@ begin
 end $$;
 revoke execute on function public.host_feedback(bigint, text) from public, anon;
 grant execute on function public.host_feedback(bigint, text) to authenticated;
+
+-- ---------- tightening (from Supabase's security check) ----------
+-- Supabase grants every new function to anon and authenticated by default. Trigger functions are never called
+-- directly, and these others only make sense for someone signed in, so take the extra grants away.
+revoke execute on function public.first_user_is_host(), public.fl_forget_home(), public.notify_doc(),
+  public.notify_like(), public.on_new_user() from public, anon, authenticated;
+revoke execute on function public.my_tokens(), public.reset_my_tokens(), public.is_site_admin() from public, anon;
+alter function public.jsonb_merge_deep(jsonb, jsonb) set search_path = public;
