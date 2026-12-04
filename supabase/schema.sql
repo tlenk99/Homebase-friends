@@ -763,3 +763,17 @@ language sql stable security definer set search_path = public, auth as $$
 $$;
 revoke execute on function public.signup_room() from public, anon, authenticated;
 grant execute on function public.signup_room() to service_role;
+
+-- ---------- the first account is the host ----------
+-- Whoever signs up first (the person who set this Homebase up) gets the host tools.
+create or replace function public.first_user_is_host() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.site_admins) then
+    insert into public.site_admins (user_id) values (new.id) on conflict do nothing;
+  end if;
+  return new;
+end $$;
+drop trigger if exists first_user_is_host on auth.users;
+create trigger first_user_is_host after insert on auth.users
+  for each row execute function public.first_user_is_host();
