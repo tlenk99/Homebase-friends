@@ -754,7 +754,8 @@ export function mount3d(host, opts) {
   let raf = 0;
   let last = performance.now();
   let alive = true;
-  function kick() { if (!raf && alive) { last = performance.now(); raf = requestAnimationFrame(loop); } }
+  let manual = false;     // recording video: frames are drawn by capStep only
+  function kick() { if (!raf && alive && !manual) { last = performance.now(); raf = requestAnimationFrame(loop); } }
   function loop(now) {
     raf = 0;
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -1015,6 +1016,17 @@ export function mount3d(host, opts) {
       invalidate();
     },
     set spin(v) { opts.spin = v; kick(); },
+    /** Recording video: from now on nothing moves by itself; each call advances the light fades by dt seconds,
+        sets the camera angle ({ polar, azimuth }, fitted to the home) and draws one frame. */
+    capStep(dt, angle) {
+      manual = true;
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      if (angle) frame(false, angle);
+      stepFx(dt);
+      controls.update();
+      renderer.render(scene, camera);
+      labels.render(scene, camera);
+    },
     destroy() {
       alive = false;
       cancelAnimationFrame(raf);

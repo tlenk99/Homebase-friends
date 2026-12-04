@@ -2503,10 +2503,12 @@ function openFloorPlan(){
   const status=h('p',{class:'hint',role:'status',style:'margin:0'});
   const pick=h('button',{class:'btn primary',type:'button',onclick:()=>file.click()},has?'Choose a new picture':'Choose a picture');
   const preview=has&&LT.planImg?h('img',{alt:'Your floor plan'}):null; if(preview) preview.src=LT.planImg;
+  let box=null;
   file.onchange=async()=>{ const f=file.files&&file.files[0]; if(!f||!LT.h3d) return;
     err.textContent=''; pick.disabled=true; pick.textContent='Reading your plan…'; status.textContent='Finding the rooms. This can take up to a minute.';
     try{
       const p=await planPictures(f);
+      let pv=box.querySelector('img'); if(!pv){ pv=h('img',{alt:'Your floor plan'}); box.prepend(pv); } pv.src=p.small;
       const rooms=[...new Set(((LT.data&&LT.data.lights)||[]).map(l=>l.room).filter(Boolean))];
       let res=null;
       try{ res=await lightsCall({action:'plan_read',image:p.big,rooms}); }catch(e){ if(e.message!=='ai_off') throw e; }
@@ -2522,7 +2524,7 @@ function openFloorPlan(){
   const remove=has?armedBtn('Remove plan',()=>{ LT.h3d&&LT.h3d.removePlan(); LT.planImg=null; lightsCall({action:'plan_save',image:null}).catch(()=>{}); closeSheet(); toast('Floor plan removed'); V.lights.paint(); }):null;
   shell('Your floor plan',h('div',{style:'display:flex;flex-direction:column;gap:12px'},
     h('p',{style:'margin:0',text:'Add a picture of your floor plan, like a screenshot from your lease or the listing, or a photo of a sketch. Homebase reshapes the 3D home to match: the rooms, their sizes and where they sit.'}),
-    h('div',{class:'plan-pick'},preview,pick,window.HB_DEMO?h('button',{class:'btn small',type:'button',onclick:async(e)=>{ e.target.disabled=true;
+    box=h('div',{class:'plan-pick'},preview,pick,window.HB_DEMO?h('button',{class:'btn small',type:'button',onclick:async(e)=>{ e.target.disabled=true;
       try{ const bl=await (await fetch('demo-plan.jpg')).blob(); const dt=new DataTransfer(); dt.items.add(new File([bl],'plan.jpg',{type:'image/jpeg'})); file.files=dt.files; file.onchange(); }catch(x){ err.textContent="Couldn't load the sample plan."; } }},'Use the sample plan'):null,file,status),err,
     h('p',{class:'hint',style:'margin:0',text:'Plans with measurements printed on them come out the most accurate. Afterwards, drag rooms and lights to fine-tune.'})),
     h('div',{class:'sheet-foot'},remove||h('span'),h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Close')));
@@ -2580,6 +2582,7 @@ V.lights={
         onRoom:r=>{ LT.room=r; LT.h3d&&LT.h3d.focus(r); this.paint(); },
         save:layout=>saveLayout(layout)});
       LT.h3d.setEditing(LT.editing);
+      if(window.HB_CAPTURE) window.__h3d=LT.h3d;
       if(LT.h3d.hasPlan) loadPlanImage();
       if(LT.editing) this.paint();
     }).catch(e=>{ LT.h3dLoading=false; console.warn(e); msg.textContent="The 3D view can't run on this device. The list still works."; });
