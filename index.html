@@ -1557,8 +1557,8 @@ async function openHome(){
   }
 
   // lights
-  box.append(group('Lights',h('p',{class:'hint',style:'margin:0',text:info.lights_mode?'Add another brand, an Alexa button, or disconnect a brand.':'Govee, LIFX, or any light Alexa controls. Once connected, a Lights tab appears.'}),
-    h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:()=>{closeSheet();openLightsConnect();}},info.lights_mode?'Manage lights':'Connect lights'))));
+  box.append(group('Lights',h('p',{class:'hint',style:'margin:0',text:'Connect and control lights in the Lights tab at the bottom.'}),
+    h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:()=>{closeSheet();go('lights');}},'Open Lights'))));
 
   // account
   box.append(group('Account',h('p',{style:'margin:0',text:`Signed in as ${info.email||''}`}),
@@ -2438,12 +2438,17 @@ V.lights={
   },
   paint(){
     const R=this.root; if(!R) return; const d=LT.data;
+    const none=HOME&&!HOME.lights_mode&&(!d||(!(d.lights||[]).length&&!(d.buttons||[]).length));
+    if(none){
+      R.replaceChildren(section('Connect your lights',h('div',{style:'display:flex;flex-direction:column;gap:10px'},
+        h('p',{class:'hint',style:'margin:0 2px',text:'Pick your brand. It takes a couple of minutes, once. Then control them here and with Siri ("Update Homebase, turn off the lights").'}),
+        ...lightChoices([]))));
+      return;
+    }
     if(!d){ R.replaceChildren(h('div',{class:'card'},h('div',{class:'empty'},h('strong',{text:LT.err?'Lights didn\'t load':'Loading your lights…'}),LT.err||''))); return; }
     const lights=d.lights||[], buttons=d.buttons||[];
     if(!lights.length&&!buttons.length){
-      R.replaceChildren(section('Lights',h('div',{class:'card',style:'padding:16px;display:flex;flex-direction:column;gap:12px'},
-        h('b',{text:'Connect your lights'}),h('p',{class:'hint',style:'margin:0',text:'Control them here and with Siri ("Update Homebase, turn off the lights"). Each brand takes a couple of minutes, once.'}),
-        h('button',{class:'btn primary',type:'button',onclick:()=>openLightsConnect()},'Connect lights'))));
+      R.replaceChildren(section('Connect your lights',h('div',{style:'display:flex;flex-direction:column;gap:10px'},...lightChoices(d.providers||[]))));
       return;
     }
     const rooms=[]; const seen=new Set();
@@ -2497,7 +2502,7 @@ function openLightEdit(x,isButton){
   const dl=h('datalist',{id:'lt-rooms'},rooms.map(r=>h('option',{value:r})));
   const save=h('button',{class:'btn primary',type:'button',onclick:async()=>{ save.disabled=true;
     try{ LT.data=await lightsCall({action:'edit',id:x.id,name:name.value,room:room.value}); closeSheet(); V.lights.paint(); }catch(e){ toast(e.message); save.disabled=false; } }},'Save');
-  const del=isButton?armedBtn('Delete',async()=>{ try{ LT.data=await lightsCall({action:'button_del',id:x.id}); closeSheet(); await afterLightsChange(); go(lightsOn()?'lights':'today'); }catch(e){ toast(e.message); } }):null;
+  const del=isButton?armedBtn('Delete',async()=>{ try{ LT.data=await lightsCall({action:'button_del',id:x.id}); closeSheet(); await afterLightsChange(); go('lights'); }catch(e){ toast(e.message); } }):null;
   shell(isButton?'Alexa button':'Light',h('div',{style:'display:flex;flex-direction:column;gap:12px'},
     h('label',{class:'field',for:'lt-name'},h('span',{class:'field-label',text:'Name'}),name),
     h('label',{class:'field',for:'lt-room'},h('span',{class:'field-label',text:'Room'}),room,h('span',{class:'hint',text:'Lights in the same room are grouped, and Siri understands "turn off the bedroom lights".'})),dl,
@@ -2509,10 +2514,18 @@ const LIGHT_STEPS={
   lifx:['In a web browser, sign in at cloud.lifx.com with your LIFX account.','Tap your email (top right), then "Personal access tokens", then "Generate new token". Name it Homebase.','Copy the token right away (LIFX shows it only once) and paste it below.'],
   alexa:['Works with any light Alexa controls (Kasa, Wyze, Sengled, Hue, Ring, Meross and more). One button runs one Alexa routine, like "Bedroom on".','Open virtualsmarthome.xyz/url_routine_trigger in a browser, sign in with your Amazon account and create a trigger. Name it like the button, for example "Bedroom on".','Copy the trigger\'s link and paste it below.','In the Alexa app, enable the "URL Routine Trigger" skill and let Alexa find devices. Then make a routine: When this happens → Smart Home → your trigger (it shows as a doorbell). Add the action, like turning the bedroom lights on. Save.'],
 };
+function lightChoices(provs){
+  const opt=(k,title,sub)=>h('button',{class:'choice',type:'button',onclick:()=>{closeSheet();openLightsConnect(k);}},h('span',{class:'lead event'},icon('bulb')),h('span',null,h('b',{text:title}),h('span',{text:sub})));
+  return [
+    opt('govee',provs.includes('govee')?'Govee (connected: update key)':'Govee','Paste the free API key from the Govee Home app'),
+    opt('lifx',provs.includes('lifx')?'LIFX (connected: update token)':'LIFX','Paste a token from cloud.lifx.com'),
+    opt('alexa','Any light Alexa controls','Kasa, Wyze, Sengled, Ring and more: add a button that runs an Alexa routine'),
+    h('div',{class:'choice',style:'opacity:.6'},h('span',{class:'lead event'},icon('bulb')),h('span',null,h('b',{text:'Philips Hue'}),h('span',{text:'Coming soon. For now, add Hue through Alexa.'})))];
+}
 function openLightsConnect(which){
   const provs=(LT.data&&LT.data.providers)||[];
   const steps=t=>h('ol',{class:'steps'},t.map(x=>h('li',{text:x})));
-  const back=h('button',{class:'btn ghost',type:'button',onclick:()=>{closeSheet();openLightsConnect();}},'Back');
+  const back=h('button',{class:'btn ghost',type:'button',onclick:()=>{closeSheet(); if(HOME&&HOME.lights_mode) openLightsConnect();}},'Back');
   const done=async(d,msg)=>{ LT.data=d; closeSheet(); toast(msg); await afterLightsChange(); go('lights'); };
   if(which==='govee'||which==='lifx'){
     const key=h('input',{type:'password',id:'lt-key',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:which==='govee'?'Govee API key':'LIFX token'});
@@ -2542,21 +2555,17 @@ function openLightsConnect(which){
       h('div',{class:'sheet-foot'},back,add));
     return;
   }
-  const opt=(k,title,sub)=>h('button',{class:'choice',type:'button',onclick:()=>{closeSheet();openLightsConnect(k);}},h('span',{class:'lead event'},icon('bulb')),h('span',null,h('b',{text:title}),h('span',{text:sub})));
   const managed=provs.map(p=>h('div',{class:'arow'},h('div',{class:'at'},h('b',{text:PROVIDER_NAMES[p]||p}),h('span',{text:'Connected'})),
-    armedBtn('Disconnect',async()=>{ try{ const d=await lightsCall({action:'disconnect',provider:p}); LT.data=d; closeSheet(); toast(`${PROVIDER_NAMES[p]} disconnected`); await afterLightsChange(); go(lightsOn()?'lights':'today'); }catch(e){ toast(e.message); } })));
+    armedBtn('Disconnect',async()=>{ try{ const d=await lightsCall({action:'disconnect',provider:p}); LT.data=d; closeSheet(); toast(`${PROVIDER_NAMES[p]} disconnected`); await afterLightsChange(); go('lights'); }catch(e){ toast(e.message); } })));
   shell('Connect lights',h('div',{style:'display:flex;flex-direction:column;gap:10px'},
-    opt('govee',provs.includes('govee')?'Govee (connected: update key)':'Govee','Paste the free API key from the Govee Home app'),
-    opt('lifx',provs.includes('lifx')?'LIFX (connected: update token)':'LIFX','Paste a token from cloud.lifx.com'),
-    opt('alexa','Any light Alexa controls','Add a button that runs one of your Alexa routines'),
-    h('div',{class:'choice',style:'opacity:.6'},h('span',{class:'lead event'},icon('bulb')),h('span',null,h('b',{text:'Philips Hue'}),h('span',{text:'Coming soon. For now, add Hue through Alexa.'}))),
+    ...lightChoices(provs),
     managed.length?h('div',{class:'card'},managed):null),
     h('div',{style:'height:calc(12px + env(safe-area-inset-bottom,0px))'}));
 }
 
 /* ---------- shell rendering ---------- */
 const TABS=[['today','Today','home'],['calendar','Calendar','cal'],['lists','Lists','list'],['bills','Bills','bill'],['lights','Lights','bulb'],['us','Us','heart']];
-function renderTabs(){ $('tabs').replaceChildren(...TABS.filter(([k])=>k!=='lights'||lightsOn()).map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l))); }
+function renderTabs(){ $('tabs').replaceChildren(...TABS.map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l))); }
 function renderBanner(){
   const w=$('bannerWrap'); w.replaceChildren(); let msg='';
   if(window.homebase&&window.homebase.isOffline()) msg="You're offline. Showing your last saved copy; changes need a connection.";
@@ -2575,7 +2584,7 @@ function renderFaces(){
   $('faces').replaceChildren(...faces);
 }
 function go(tab){
-  if(!V[tab]||(tab==='lights'&&!lightsOn())) tab='today';
+  if(!V[tab]) tab='today';
   S.tab=tab; const main=$('main'); main.replaceChildren(); 
   if(tab!=='lights') V.lights.hide();
   V[tab].mount(main);
