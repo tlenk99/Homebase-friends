@@ -176,6 +176,14 @@ window.supabase = { createClient: () => {
     doc_set: a => { put(a.p_path, a.p_data); return null; },
     doc_update: a => { const x = docs.get(a.p_path); if (!x) throw { code: 'P0002', message: 'missing' }; x.data = merge(x.data, a.p_patch); x.ts = stamp(); return null; },
     doc_delete: a => { docs.delete(a.p_path); return null; },
+    // Feedback from the demo is real: it goes to the person who runs this Homebase.
+    send_feedback: async a => {
+      const C = window.HOMEBASE_CONFIG || {};
+      const r = await fetch(`${C.supabaseUrl}/rest/v1/rpc/send_feedback`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: C.supabaseAnonKey, Authorization: `Bearer ${C.supabaseAnonKey}` }, body: JSON.stringify(a) });
+      if (!r.ok) { let e = {}; try { e = await r.json(); } catch (x) { /* fine */ } throw { code: e.code || 'unavailable', message: e.message || `HTTP ${r.status}` }; }
+      return true;
+    },
   };
   return {
     auth: {
@@ -187,7 +195,7 @@ window.supabase = { createClient: () => {
       updateUser: async () => ({ data: {}, error: null }),
     },
     from,
-    rpc: async (fn, a) => { try { const f = rpcs[fn]; return { data: f ? f(a || {}) : null, error: null }; } catch (e) { return { data: null, error: e }; } },
+    rpc: async (fn, a) => { try { const f = rpcs[fn]; return { data: f ? await f(a || {}) : null, error: null }; } catch (e) { return { data: null, error: e }; } },
     channel() { const ch = { on() { return ch; }, subscribe() { return ch; }, unsubscribe() {} }; return ch; },
     removeChannel() {},
     storage: { from: () => ({

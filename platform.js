@@ -817,6 +817,14 @@ const home = {
     await idb.clear(); location.reload();
   },
   inviteButtons: code => inviteButtons(code),
+  /** An idea, a problem or a kind word for the person who runs this Homebase. */
+  feedback: async (kind, message, page, contact) => {
+    await ready;
+    const device = `${navigator.userAgent.match(/iPhone|iPad|Android|Mac|Windows|Linux/) || 'other'}${isStandalone() ? ' · app' : ''}`;
+    const { error } = await sb.rpc('send_feedback', { p_kind: kind, p_message: message, p_page: page || '', p_device: device, p_contact: contact || '' });
+    if (error) throw error.code === 'P0001' ? { code: 'form', message: error.message } : toErr(error);
+    return true;
+  },
 };
 
 /* ---------- what the app sees ---------- */

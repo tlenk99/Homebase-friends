@@ -888,3 +888,88 @@ create trigger solo_only_alone before update of solo on public.households for ea
 -- the 3D home on the Lights tab: where each room and light sits (saved by the lights function)
 alter table public.fl_sync add column if not exists layout jsonb;
 alter table public.fl_sync add column if not exists plan_image text;   -- a small copy of the floor plan picture
+
+-- ---------- feedback ----------
+-- Anyone using the app (or the demo, with no account) can send an idea, a problem or a kind word. Only the host
+-- reads it, through host_dashboard(). The table itself is closed; writes go through send_feedback().
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  user_id uuid references auth.users(id) on delete set null,
+  household uuid references public.households(id) on delete set null,
+  name text not null default '',
+  contact text not null default '',            -- optional, from the demo (they have no account)
+  kind text not null default 'idea' check (kind in ('idea', 'problem', 'love', 'other')),
+  message text not null check (length(message) between 1 and 2000),
+  page text not null default '',
+  device text not null default '',
+  demo boolean not null default false,
+  status text not null default 'new' check (status in ('new', 'read', 'done'))
+);
+create index if not exists feedback_recent on public.feedback (created_at desc);
+alter table public.feedback enable row level security;
+revoke all on public.feedback from anon, authenticated;
+grant all on public.feedback to service_role;
+
+create or replace function public.send_feedback(p_kind text, p_message text, p_page text default '', p_device text default '', p_contact text default '')
+returns boolean language plpgsql security definer set search_path = public as $$
+declare msg text := left(trim(coalesce(p_message, '')), 2000); me uuid := auth.uid();
+begin
+  if length(msg) < 2 then raise exception 'Write a little more first.' using errcode = 'P0001'; end if;
+  if me is not null then
+    if (select count(*) from public.feedback where user_id = me and created_at > now() - interval '1 day') >= 20 then
+      raise exception 'That''s a lot of feedback for one day. Thank you! Try again tomorrow.' using errcode = 'P0001'; end if;
+  elsif (select count(*) from public.feedback where demo and created_at > now() - interval '1 hour') >= 30 then
+    raise exception 'Lots of feedback from the demo right now. Try again in a little while.' using errcode = 'P0001';
+  end if;
+  insert into public.feedback (user_id, household, name, contact, kind, message, page, device, demo)
+  values (me, case when me is null then null else public.my_household() end,
+          coalesce((select m.name from public.members m where m.user_id = me), ''),
+          left(trim(coalesce(p_contact, '')), 120),
+          case when p_kind in ('idea', 'problem', 'love', 'other') then p_kind else 'other' end,
+          msg, left(coalesce(p_page, ''), 40), left(coalesce(p_device, ''), 120), me is null);
+  return true;
+end $$;
+revoke execute on function public.send_feedback(text, text, text, text, text) from public;
+grant execute on function public.send_feedback(text, text, text, text, text) to anon, authenticated;
+
+-- ---------- the host's dashboard: who signed up, the homes, and the feedback ----------
+create or replace function public.host_dashboard() returns jsonb
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not public.is_site_admin() then raise exception 'host only' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'people', (select coalesce(jsonb_agg(to_jsonb(x) order by x.joined desc), '[]'::jsonb) from (
+      select u.id, u.email, u.created_at as joined, u.last_sign_in_at as last_seen, m.name, h.id as household, h.name as home,
+             coalesce(h.solo, false) as solo, (sa.user_id is not null) as host
+      from auth.users u left join public.members m on m.user_id = u.id left join public.households h on h.id = m.household
+      left join public.site_admins sa on sa.user_id = u.id) x),
+    'homes', (select coalesce(jsonb_agg(to_jsonb(y) order by y.created_at desc), '[]'::jsonb) from (
+      select h.id, h.name, h.created_at, h.solo, h.has_pet,
+             (select count(*) from public.members m where m.household = h.id)::int as people,
+             (select count(*) from public.docs d where d.household = h.id)::int as items,
+             (select max(d.updated_at) from public.docs d where d.household = h.id) as last_active,
+             exists (select 1 from public.fl_lights l where l.household = h.id) as lights
+      from public.households h) y),
+    'feedback', (select coalesce(jsonb_agg(to_jsonb(f) order by f.created_at desc), '[]'::jsonb) from (
+      select f0.id, f0.created_at, f0.kind, f0.message, f0.name, f0.contact, f0.page, f0.device, f0.demo, f0.status,
+             (select u.email from auth.users u where u.id = f0.user_id) as email,
+             (select h.name from public.households h where h.id = f0.household) as home
+      from public.feedback f0 order by f0.created_at desc limit 300) f),
+    'settings', (select jsonb_build_object('allow_new_homes', s.allow_new_homes, 'max_homes', s.max_homes, 'max_accounts', s.max_accounts)
+                 from public.site_settings s where s.id = 1));
+end $$;
+revoke execute on function public.host_dashboard() from public, anon;
+grant execute on function public.host_dashboard() to authenticated;
+
+create or replace function public.host_feedback(p_id bigint, p_status text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_site_admin() then raise exception 'host only' using errcode = '42501'; end if;
+  if p_status = 'delete' then delete from public.feedback where id = p_id;
+  elsif p_status in ('new', 'read', 'done') then update public.feedback set status = p_status where id = p_id;
+  else raise exception 'bad status' using errcode = 'P0001'; end if;
+  return true;
+end $$;
+revoke execute on function public.host_feedback(bigint, text) from public, anon;
+grant execute on function public.host_feedback(bigint, text) to authenticated;

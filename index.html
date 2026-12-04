@@ -962,7 +962,8 @@ V.today={
     if(this.box.quick&&S.canWrite&&db) this.box.quick.append(quickAddBox());
     if(this.box.notes){ this.notesList=h('div',{class:'thread'}); const notesCard=h('div',{class:'card'},this.notesList); if(S.canWrite&&db) notesCard.append(noteComposer());
       this.box.notes.append(section('Notes',notesCard,h('button',{class:'link',onclick:()=>go('us'),text:'All notes'}))); }
-    root.append(h('div',{class:'btn-row',style:'justify-content:center;margin-top:24px'},h('button',{class:'btn small',type:'button',onclick:openCustomizeToday},icon('sliders'),'Customize this page')));
+    root.append(h('div',{class:'btn-row',style:'justify-content:center;margin-top:24px'},h('button',{class:'btn small',type:'button',onclick:openCustomizeToday},icon('sliders'),'Customize this page'),
+      h('button',{class:'btn small',type:'button',onclick:()=>openFeedback('today')},icon('chat'),'Send feedback')));
   },
   update(){
     if(JSON.stringify(todayLayout())!==this.key){ go('today'); return; }    // layout changed, maybe on the other phone
@@ -1626,6 +1627,10 @@ async function openHome(){
       h('b',{text:"Reset anyone's password"}),h('div',{style:'display:flex;gap:8px'},email,go),out));
   }
 
+  // feedback
+  box.append(group('Feedback',h('p',{class:'hint',style:'margin:0',text:'Something not working, or an idea for Homebase? It goes straight to the person who runs it.'}),
+    h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:()=>openFeedback('home')},'Send feedback'))));
+
   // lights
   box.append(group('Lights',h('p',{class:'hint',style:'margin:0',text:'Connect and control lights in the Lights tab at the bottom.'}),
     h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:()=>{closeSheet();go('lights');}},'Open Lights'))));
@@ -1636,6 +1641,31 @@ async function openHome(){
       armedBtn('Leave this home',async()=>{ try{ await hb.home.leave(); }catch(e){ toast(errText(e)); } })),
     h('p',{class:'hint',style:'margin:0',text:others.length?"Leaving removes you from this home. Everything you've added stays for the others.":'You are the only one here, so leaving deletes this home and everything in it.'})));
   shell('Home & account',box,h('div',{style:'height:calc(12px + env(safe-area-inset-bottom,0px))'}));
+}
+/* ---------- feedback for the person who runs this Homebase ---------- */
+function openFeedback(page){
+  const hb=window.homebase; if(!hb||!hb.home||!hb.home.feedback){ toast("Feedback isn't available right now."); return; }
+  const KINDS=[['idea','Idea'],['problem','Problem'],['love','Love it'],['other','Other']];
+  let kind='idea';
+  const seg=h('div',{class:'seg',role:'group','aria-label':'Kind of feedback'});
+  const msg=h('textarea',{id:'fb-msg',maxlength:'2000',rows:'5'});
+  const hints={idea:'What would make Homebase better for you?',problem:'What happened, and what did you expect?',love:'What do you like about it?',other:'Anything on your mind.'};
+  const paint=()=>{ seg.replaceChildren(...KINDS.map(([k,l])=>h('button',{type:'button',class:k===kind?'on':'','aria-pressed':String(k===kind),onclick:()=>{kind=k;paint();}},l))); msg.placeholder=hints[kind]; };
+  paint();
+  const contact=window.HB_DEMO?h('input',{type:'email',id:'fb-contact',autocomplete:'email',maxlength:'120',placeholder:'you@email.com'}):null;
+  const err=h('div',{class:'form-err',role:'alert'}); msg.addEventListener('input',()=>{err.textContent='';});
+  const body=h('div',{style:'display:flex;flex-direction:column;gap:12px'},
+    h('p',{class:'hint',style:'margin:0',text:'Goes straight to the person who runs this Homebase. They read every one.'}),seg,
+    h('label',{class:'field',for:'fb-msg'},h('span',{class:'field-label',text:'Your message'}),msg),
+    contact?h('label',{class:'field',for:'fb-contact'},h('span',{class:'field-label',text:"Email, if you'd like a reply (optional)"}),contact):null,err);
+  const send=h('button',{class:'btn primary',type:'button',onclick:async()=>{
+    const text=msg.value.trim(); err.textContent='';
+    if(text.length<2){ err.textContent='Write a little more first.'; msg.focus(); return; }
+    send.disabled=true; send.textContent='Sending…';
+    try{ await hb.home.feedback(kind,text,page||S.tab,contact?contact.value.trim():''); closeSheet(); toast('Thanks! Your feedback was sent.'); }
+    catch(e){ err.textContent=e&&e.code==='form'?e.message:"Couldn't send. Check your connection and try again."; send.disabled=false; send.textContent='Send'; } }},'Send');
+  shell('Send feedback',body,h('div',{class:'sheet-foot'},send));
+  setTimeout(()=>msg.focus(),60);
 }
 /* ---------- the pet: each home names its own, or has none ---------- */
 let PET='your pet', HAS_PET=true, PET_DOG=true, PET_PHOTO='', HOME=null;
