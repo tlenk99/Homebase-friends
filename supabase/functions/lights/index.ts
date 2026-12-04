@@ -1,0 +1,361 @@
+// Homebase lights for every home: Govee and LIFX (each home pastes its own key) and Alexa routine
+// buttons (any light Alexa controls). Keys and Alexa links stay in the database vault.
+//  - From the app (signed in): { action: "list" | "refresh" | "connect" | "disconnect" | "set" | "room" | "edit"
+//                                | "button_add" | "button_run" | "button_del", ... }
+//  - From Siri (the quick function, with the cron secret): { type: "say", household, by, text }
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+class Fail extends Error { constructor(msg: string, public status = 400) { super(msg); } }
+const errText = (e: unknown) => e instanceof Error ? e.message : String(e);
+let cronSecret: string | null = null;
+async function getCronSecret() {
+  if (cronSecret === null) { const { data } = await admin.rpc("app_secret", { p_name: "CRON_SECRET" }); cronSecret = (data as string) || ""; }
+  return cronSecret;
+}
+
+type Caps = { color: boolean; brightness: [number, number] };
+type Light = { household: string; id: string; provider: string; sku: string; device: string; name: string; room: string; caps: Caps;
+  is_on: boolean; brightness: number; color: string | null; reachable: boolean; sort: number };
+type Found = Omit<Light, "household" | "sort" | "room"> & { room?: string; state?: boolean };
+type Patch = { on?: boolean; brightness?: number; color?: string };
+type Provider = { list(): Promise<Found[]>; state?(l: Light): Promise<Partial<Light>>; set(l: Light, p: Patch): Promise<void> };
+const PROVIDERS = ["govee", "lifx"];
+const hex = (n: number) => "#" + Math.max(0, Math.min(0xffffff, Math.round(n))).toString(16).padStart(6, "0");
+
+// ---------- Govee ----------
+function govee(key: string): Provider {
+  const BASE = "https://openapi.api.govee.com/router/api/v1";
+  async function req(method: string, path: string, body?: unknown, again = false): Promise<any> {
+    const res = await fetch(BASE + path, { method, headers: { "Govee-API-Key": key, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000) });
+    const json = await res.json().catch(() => ({}));
+    if (res.status === 429 || json.code === 429) {
+      if (!again) { await new Promise((r) => setTimeout(r, 1500)); return req(method, path, body, true); }
+      throw new Fail("Govee is busy (too many changes in a minute). Try again in a minute.", 429);
+    }
+    if (res.status === 401 || res.status === 403 || json.code === 401) throw new Fail("Govee didn't accept that API key. Check you copied all of it.", 400);
+    if (!res.ok || (json.code && json.code !== 200)) throw new Fail(`Govee: ${json.msg || json.message || res.status}`, 502);
+    return json;
+  }
+  return {
+    async list() {
+      const devs: any[] = (await req("GET", "/user/devices")).data || [];
+      return devs.filter((d) => (d.capabilities || []).some((c: any) => c.instance === "powerSwitch")).map((d) => {
+        const caps: Caps = { color: false, brightness: [1, 100] };
+        for (const c of d.capabilities || []) {
+          const r = c.parameters && c.parameters.range;
+          if (c.instance === "colorRgb") caps.color = true;
+          if (c.instance === "brightness" && r) caps.brightness = [Number(r.min) || 0, Number(r.max) || 100];
+        }
+        return { id: "govee:" + d.device, provider: "govee", sku: String(d.sku || ""), device: String(d.device), name: String(d.deviceName || d.sku || "Light"),
+          caps, is_on: false, brightness: 100, color: null, reachable: true };
+      });
+    },
+    async state(l) {
+      const json = await req("POST", "/device/state", { requestId: crypto.randomUUID(), payload: { sku: l.sku, device: l.device } });
+      const caps: any[] = (json.payload && json.payload.capabilities) || [];
+      const val = (i: string) => { const c = caps.find((x) => x.instance === i); return c && c.state ? c.state.value : undefined; };
+      const [lo, hi] = l.caps.brightness || [1, 100];
+      const b = Number(val("brightness"));
+      const rgb = Number(val("colorRgb"));
+      return { reachable: val("online") !== false, is_on: Number(val("powerSwitch")) === 1,
+        brightness: Number.isFinite(b) && val("brightness") !== undefined ? Math.max(1, Math.min(100, Math.round(hi === 100 && lo <= 1 ? b : ((b - lo) / (hi - lo)) * 100))) : l.brightness,
+        color: Number.isFinite(rgb) && val("colorRgb") !== undefined && rgb > 0 ? hex(rgb) : l.color };
+    },
+    async set(l, p) {
+      const cap = (type: string, instance: string, value: number) =>
+        req("POST", "/device/control", { requestId: crypto.randomUUID(), payload: { sku: l.sku, device: l.device, capability: { type, instance, value } } });
+      if (p.on === false) { await cap("devices.capabilities.on_off", "powerSwitch", 0); return; }
+      if (p.on === true && !l.is_on) await cap("devices.capabilities.on_off", "powerSwitch", 1);
+      if (p.brightness) {
+        const [lo, hi] = l.caps.brightness || [1, 100];
+        await cap("devices.capabilities.range", "brightness", hi === 100 && lo <= 1 ? p.brightness : Math.round(lo + ((hi - lo) * p.brightness) / 100));
+      }
+      if (p.color && l.caps.color) await cap("devices.capabilities.color_setting", "colorRgb", parseInt(p.color.slice(1), 16));
+    },
+  };
+}
+
+// ---------- LIFX ----------
+function hsbToHex(h: number, s: number) {
+  const f = (n: number) => { const k = (n + h / 60) % 6; return 1 - s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+}
+function lifx(token: string): Provider {
+  async function req(method: string, path: string, body?: unknown) {
+    const res = await fetch("https://api.lifx.com/v1" + path, { method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000) });
+    if (res.status === 401 || res.status === 403) throw new Fail("LIFX didn't accept that token. Check you copied all of it.", 400);
+    if (res.status === 429) throw new Fail("LIFX is busy (too many changes in a minute). Try again in a minute.", 429);
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Fail(`LIFX: ${(json && (json.error || json.message)) || res.status}`, 502);
+    return json;
+  }
+  return {
+    async list() {
+      const all: any[] = await req("GET", "/lights/all");
+      return all.map((d) => {
+        const c = d.color || {};
+        return { id: "lifx:" + d.id, provider: "lifx", sku: "", device: String(d.id), name: String(d.label || "Light"),
+          room: d.group && d.group.name ? String(d.group.name) : "",
+          caps: { color: !!(d.product && d.product.capabilities && d.product.capabilities.has_color), brightness: [1, 100] as [number, number] },
+          is_on: d.power === "on", brightness: Math.max(1, Math.round((Number(d.brightness) || 0) * 100)),
+          color: Number(c.saturation) > 0.05 ? hsbToHex(Number(c.hue) || 0, Number(c.saturation)) : null,
+          reachable: d.connected !== false, state: true };
+      });
+    },
+    async set(l, p) {
+      const body: Record<string, unknown> = { duration: 0.3 };
+      if (p.on === false) body.power = "off"; else if (p.on === true || p.brightness || p.color) body.power = "on";
+      if (p.brightness) body.brightness = Math.max(0.01, Math.min(1, p.brightness / 100));
+      if (p.color && l.caps.color) body.color = p.color;
+      const out = await req("PUT", `/lights/id:${encodeURIComponent(l.device)}/state`, body);
+      const r = out && out.results && out.results[0];
+      if (r && r.status && r.status !== "ok") throw new Fail(`${l.name} didn't answer (${r.status}). Is it powered on?`, 502);
+    },
+  };
+}
+
+// ---------- a home's lights ----------
+async function keyFor(household: string, provider: string) {
+  const { data } = await admin.rpc("fl_secret_get", { p_household: household, p_kind: provider });
+  return (data as string) || "";
+}
+function make(provider: string, key: string): Provider {
+  if (provider === "govee") return govee(key);
+  if (provider === "lifx") return lifx(key);
+  throw new Fail("That brand isn't supported yet.");
+}
+async function providersOf(household: string): Promise<string[]> {
+  const { data } = await admin.from("fl_sync").select("providers").eq("household", household).maybeSingle();
+  return (data?.providers as string[]) || [];
+}
+async function loadLights(household: string): Promise<Light[]> {
+  const { data } = await admin.from("fl_lights").select("*").eq("household", household).order("sort");
+  return (data || []) as Light[];
+}
+async function setMode(household: string) {
+  const [{ count: n1 }, { count: n2 }] = await Promise.all([
+    admin.from("fl_lights").select("id", { count: "exact", head: true }).eq("household", household),
+    admin.from("fl_buttons").select("id", { count: "exact", head: true }).eq("household", household)]);
+  const provs = await providersOf(household);
+  await admin.from("households").update({ lights_mode: provs.length || (n1 || 0) + (n2 || 0) ? "simple" : "" }).eq("id", household);
+}
+/** Adds lights the brand has that we don't know yet, keeping names and rooms people chose. */
+async function merge(household: string, provider: string, found: Found[]) {
+  const cur = (await loadLights(household));
+  const mine = new Map(cur.filter((l) => l.provider === provider).map((l) => [l.id, l]));
+  let sort = Math.max(0, ...cur.map((l) => l.sort + 1));
+  const rows = found.slice(0, 60).map((f) => {
+    const old = mine.get(f.id);
+    const { state: _s, ...rest } = f;
+    return { ...rest, household, name: old ? old.name : f.name, room: old ? old.room : (f.room || ""), sort: old ? old.sort : sort++,
+      ...(old && !f.state ? { is_on: old.is_on, brightness: old.brightness, color: old.color } : {}) };
+  });
+  if (rows.length) { const { error } = await admin.from("fl_lights").upsert(rows, { onConflict: "household,id" }); if (error) throw error; }
+  const keep = new Set(found.map((f) => f.id));
+  const gone = [...mine.keys()].filter((id) => !keep.has(id));
+  if (gone.length) await admin.from("fl_lights").delete().eq("household", household).in("id", gone);
+}
+/** Reads the lights' current state, at most every 20 seconds per home. */
+async function sync(household: string, force = false) {
+  const { data: s } = await admin.from("fl_sync").select("state_at,providers").eq("household", household).maybeSingle();
+  if (!s || (!force && s.state_at && Date.now() - Date.parse(s.state_at) < 20000)) return;
+  await admin.from("fl_sync").update({ state_at: new Date().toISOString() }).eq("household", household);
+  const lights = await loadLights(household);
+  for (const p of (s.providers as string[]) || []) {
+    const key = await keyFor(household, p); if (!key) continue;
+    const pv = make(p, key);
+    try {
+      if (p === "lifx" || force) await merge(household, p, await pv.list());
+      if (pv.state) {
+        const mine = lights.filter((l) => l.provider === p).slice(0, 25);
+        const states = await Promise.all(mine.map((l) => pv.state!(l).then((st) => ({ id: l.id, st }), () => ({ id: l.id, st: { reachable: false } }))));
+        for (const { id, st } of states) await admin.from("fl_lights").update(st).eq("household", household).eq("id", id);
+      }
+    } catch (e) { console.warn("[lights] sync", p, errText(e)); }
+  }
+}
+async function snapshot(household: string) {
+  const [lights, { data: buttons }, providers] = await Promise.all([loadLights(household),
+    admin.from("fl_buttons").select("id,name,room").eq("household", household).order("created_at"), providersOf(household)]);
+  return { lights: lights.map(({ household: _h, sku: _s, device: _d, ...l }) => l), buttons: buttons || [], providers };
+}
+async function setLight(household: string, l: Light, p: Patch) {
+  const key = await keyFor(household, l.provider);
+  if (!key) throw new Fail(`${l.provider === "lifx" ? "LIFX" : "Govee"} isn't connected anymore.`, 409);
+  const patch: Patch = {};
+  if (typeof p.on === "boolean") patch.on = p.on;
+  if (Number.isFinite(p.brightness)) { patch.brightness = Math.max(1, Math.min(100, Math.round(p.brightness!))); if (patch.on === undefined) patch.on = true; }
+  if (typeof p.color === "string" && /^#[0-9a-f]{6}$/i.test(p.color)) { patch.color = p.color.toLowerCase(); if (patch.on === undefined) patch.on = true; }
+  await make(l.provider, key).set(l, patch);
+  const next: Partial<Light> = { reachable: true };
+  if (patch.on !== undefined) next.is_on = patch.on;
+  if (patch.brightness) next.brightness = patch.brightness;
+  if (patch.color && l.caps.color) next.color = patch.color;
+  await admin.from("fl_lights").update(next).eq("household", household).eq("id", l.id);
+  Object.assign(l, next);
+}
+async function setMany(household: string, ls: Light[], p: Patch) {
+  const errs = (await Promise.all(ls.map((l) => setLight(household, l, { ...p }).then(() => null, (e) => `${l.name}: ${errText(e)}`)))).filter(Boolean);
+  return errs as string[];
+}
+
+// ---------- Alexa routine buttons ----------
+const ALEXA_HOSTS = ["www.virtualsmarthome.xyz", "virtualsmarthome.xyz", "api.voicemonkey.io", "api-v2.voicemonkey.io"];
+function cleanUrl(raw: unknown) {
+  const text = String(raw ?? "").trim(); let u: URL;
+  try { u = new URL(text); } catch { throw new Fail("Paste the whole trigger link (it starts with https://)."); }
+  if (u.protocol !== "https:" || u.username || u.password || text.length > 2048) throw new Fail("That doesn't look like a trigger link.");
+  if (!ALEXA_HOSTS.includes(u.hostname)) throw new Fail("Use a link from virtualsmarthome.xyz (URL Routine Trigger) or Voice Monkey.");
+  return u.toString();
+}
+async function runButton(household: string, id: string) {
+  const { data: b } = await admin.from("fl_buttons").select("name").eq("household", household).eq("id", id).maybeSingle();
+  if (!b) throw new Fail("That button is gone.", 404);
+  const url = await keyFor(household, "alexa:" + id);
+  if (!url) throw new Fail(`"${b.name}" has no link. Delete it and add it again.`, 409);
+  let res: Response;
+  try { res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) }); }
+  catch (e) { throw new Fail(`Couldn't reach Alexa (${e instanceof Error && e.name === "TimeoutError" ? "no answer" : errText(e)}).`, 502); }
+  const text = await res.text().catch(() => "");
+  if (!res.ok) throw new Fail(`Alexa didn't start "${b.name}" (error ${res.status}). Check the trigger link.`, 502);
+  const st = /"triggerActivationStatus"\s*:\s*"([^"]+)"/.exec(text);
+  if (st && st[1].toLowerCase() !== "success") throw new Fail(`Alexa didn't start "${b.name}" (${st[1]}).`, 502);
+  return b.name as string;
+}
+
+// ---------- Siri ----------
+const COLORS: Record<string, string> = { red: "#ff0000", orange: "#ff7a00", yellow: "#ffd000", green: "#00c853", blue: "#0050ff", purple: "#8a2be2",
+  pink: "#ff4fa3", teal: "#00b3a4", white: "#ffffff", "warm white": "#ffd9a0", warm: "#ffd9a0" };
+const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9%' ]+/g, " ").replace(/\s+/g, " ").trim();
+async function say(household: string, raw: string): Promise<string | null> {
+  const t = norm(raw);
+  const lights = await loadLights(household);
+  const { data: buttons } = await admin.from("fl_buttons").select("id,name,room").eq("household", household);
+  const btn = (buttons || []).filter((b) => b.name && new RegExp(`\\b${norm(b.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  const lightWord = /\b(lights?|lamps?|bulbs?|everything)\b/.test(t);
+  if (btn && (!lightWord || norm(btn.name).length > 3)) return `Done: ${await runButton(household, btn.id)}.`;
+  if (!lightWord && !lights.some((l) => t.includes(norm(l.name)))) return null;
+  if (!lights.length) return "No lights are connected yet. Connect them in Homebase on the Lights tab.";
+  // which lights: a light's name, else a room, else all of them
+  const byName = lights.filter((l) => l.name && t.includes(norm(l.name)));
+  const rooms = [...new Set(lights.map((l) => l.room).filter(Boolean))].filter((r) => t.includes(norm(r)));
+  const target = byName.length ? byName : rooms.length ? lights.filter((l) => rooms.includes(l.room)) : lights;
+  const label = byName.length ? byName.map((l) => l.name).join(" and ") : rooms.length ? `the ${rooms.join(" and ")} lights` : "all the lights";
+  if (/\?\s*$/.test(raw) || /^(are|is|which|what|any|did i leave)\b/.test(t)) {
+    await sync(household);
+    const fresh = (await loadLights(household)).filter((l) => target.some((x) => x.id === l.id));
+    const on = fresh.filter((l) => l.is_on);
+    return on.length ? `${on.length} of ${fresh.length} on: ${on.map((l) => l.name).slice(0, 8).join(", ")}.` : `${byName.length === 1 ? byName[0].name + " is" : "They're all"} off.`;
+  }
+  const p: Patch = {};
+  const pct = /\b(\d{1,3})\s*(%|percent)\b/.exec(t) || /\bto (\d{1,3})\b/.exec(t);
+  if (/\boff\b/.test(t)) p.on = false;
+  else {
+    if (pct) p.brightness = Math.max(1, Math.min(100, Number(pct[1])));
+    else if (/\b(dim|dimmer|low)\b/.test(t)) p.brightness = 25;
+    else if (/\b(bright|brighter|full|max)\b/.test(t)) p.brightness = 100;
+    const c = Object.keys(COLORS).sort((a, b) => b.length - a.length).find((k) => new RegExp(`\\b${k}\\b`).test(t));
+    if (c) p.color = COLORS[c];
+    if (/\bon\b/.test(t) || (!p.brightness && !p.color)) p.on = true;
+  }
+  const errs = await setMany(household, target, p);
+  if (errs.length === target.length) return `Couldn't change ${label}: ${errs[0]}`;
+  const what = p.on === false ? "off" : p.color ? `${Object.keys(COLORS).find((k) => COLORS[k] === p.color)}${p.brightness ? ` at ${p.brightness}%` : ""}` : p.brightness ? `to ${p.brightness}%` : "on";
+  return `Turned ${label} ${what}.${errs.length ? ` (${errs.length} didn't answer.)` : ""}`;
+}
+
+// ---------- requests ----------
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (req.method !== "POST") return reply({ error: "Use POST." }, 405);
+  let b: Record<string, any> = {};
+  try { b = await req.json(); } catch { return reply({ error: "Bad request." }, 400); }
+  try {
+    if (b.type === "say") {
+      const secret = await getCronSecret();
+      if (!secret || req.headers.get("x-cron-secret") !== secret) return reply({ error: "forbidden" }, 403);
+      const out = await say(String(b.household), String(b.text || ""));
+      return reply(out ? { handled: true, reply: out } : { handled: false });
+    }
+    const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: u } = await admin.auth.getUser(jwt);
+    if (!u || !u.user) return reply({ error: "Sign in again." }, 401);
+    const { data: mem } = await admin.from("members").select("household").eq("user_id", u.user.id).maybeSingle();
+    if (!mem) return reply({ error: "You're not in a home." }, 403);
+    const hh = mem.household as string;
+    const a = String(b.action || "list");
+
+    if (a === "list" || a === "refresh") { await sync(hh, a === "refresh"); return reply(await snapshot(hh)); }
+
+    if (a === "connect") {
+      const provider = String(b.provider || ""), key = String(b.key || "").trim();
+      if (!PROVIDERS.includes(provider)) throw new Fail("That brand isn't supported yet.");
+      if (key.length < 10 || key.length > 400 || /\s/.test(key)) throw new Fail("That doesn't look like a key. Copy the whole thing.");
+      const found = await make(provider, key).list();          // proves the key works
+      await admin.rpc("fl_secret_set", { p_household: hh, p_kind: provider, p_value: key });
+      const provs = [...new Set([...(await providersOf(hh)), provider])];
+      await admin.from("fl_sync").upsert({ household: hh, providers: provs, state_at: null }, { onConflict: "household" });
+      await merge(hh, provider, found);
+      await setMode(hh); await sync(hh, false);
+      return reply({ ...(await snapshot(hh)), found: found.length });
+    }
+    if (a === "disconnect") {
+      const provider = String(b.provider || "");
+      await admin.rpc("fl_secret_del", { p_household: hh, p_kind: provider });
+      await admin.from("fl_lights").delete().eq("household", hh).eq("provider", provider);
+      await admin.from("fl_sync").upsert({ household: hh, providers: (await providersOf(hh)).filter((p) => p !== provider) }, { onConflict: "household" });
+      await setMode(hh);
+      return reply(await snapshot(hh));
+    }
+    if (a === "set") {
+      const l = (await loadLights(hh)).find((x) => x.id === b.id);
+      if (!l) throw new Fail("That light is gone.", 404);
+      await setLight(hh, l, b);
+      return reply(await snapshot(hh));
+    }
+    if (a === "room") {
+      const all = await loadLights(hh);
+      const ls = b.room == null ? all : all.filter((l) => l.room === String(b.room));
+      const errors = await setMany(hh, ls, { on: !!b.on });
+      return reply({ ...(await snapshot(hh)), errors });
+    }
+    if (a === "edit") {
+      const name = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40), room = String(b.room ?? "").replace(/\s+/g, " ").trim().slice(0, 30);
+      if (!name) throw new Fail("Give it a name.");
+      const table = String(b.id || "").startsWith("btn_") ? "fl_buttons" : "fl_lights";
+      await admin.from(table).update({ name, room }).eq("household", hh).eq("id", String(b.id));
+      return reply(await snapshot(hh));
+    }
+    if (a === "button_add") {
+      const name = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40), room = String(b.room ?? "").trim().slice(0, 30);
+      if (!name) throw new Fail("Give the button a name, like Bedroom on.");
+      const url = cleanUrl(b.url);
+      const { count } = await admin.from("fl_buttons").select("id", { count: "exact", head: true }).eq("household", hh);
+      if ((count || 0) >= 30) throw new Fail("That's the most buttons a home can have (30).");
+      const id = "btn_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+      await admin.rpc("fl_secret_set", { p_household: hh, p_kind: "alexa:" + id, p_value: url });
+      await admin.from("fl_buttons").insert({ household: hh, id, name, room });
+      await admin.from("fl_sync").upsert({ household: hh }, { onConflict: "household", ignoreDuplicates: true });
+      await setMode(hh);
+      return reply(await snapshot(hh));
+    }
+    if (a === "button_run") return reply({ ok: true, name: await runButton(hh, String(b.id)) });
+    if (a === "button_del") {
+      await admin.rpc("fl_secret_del", { p_household: hh, p_kind: "alexa:" + String(b.id) });
+      await admin.from("fl_buttons").delete().eq("household", hh).eq("id", String(b.id));
+      await setMode(hh);
+      return reply(await snapshot(hh));
+    }
+    return reply({ error: "Unknown action." }, 400);
+  } catch (e) {
+    if (e instanceof Fail) return reply({ error: e.message }, e.status);
+    console.error("[lights]", e);
+    return reply({ error: "Something went wrong with the lights. Try again." }, 500);
+  }
+});

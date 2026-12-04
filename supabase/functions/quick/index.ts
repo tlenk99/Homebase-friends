@@ -108,8 +108,10 @@ const helpFor = (pet: string, dog: boolean, partner: string, lights: string) =>
  * The lights ("Nightlights", "turn off the light bars", "are the lights on?") are the lights function's.
  * Gives what Siri should say, or null when it isn't about the lights (or the lights can't be reached).
  */
+let cronSecret: string | null = null;
 async function askLights(household: string, by: string, text: string): Promise<string | null> {
-  const secret = Deno.env.get("CRON_SECRET") ?? "";
+  if (cronSecret === null) { const { data } = await admin.rpc("app_secret", { p_name: "CRON_SECRET" }); cronSecret = (data as string) || ""; }
+  const secret = cronSecret;
   if (!secret) return null;
   try {
     const res = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/lights`, {
@@ -275,7 +277,7 @@ Deno.serve(async (req) => {
     if (/^(send|tell|leave|let|text|message|add|put|remind|ask|mark|check|paid|pay|what|what's|whats|when|has|have|did|does|do|is|are|can|could|please|update|the|i|we|my|our|dog|mallie|molly|note|date|schedule|we're|got|bought|kayla|trevor|hey|ok|okay)$/i.test(text) && !/\s/.test(text)
       || !/\s/.test(text) && people.some((x) => x.first && x.first.toLowerCase() === text.toLowerCase()))
       return say(`I only heard ${quote(text)}. Your shortcut is cutting off everything after the first word. In the Shortcuts app, add a "URL Encode" step before "Get Contents of URL" (steps are in Homebase under Siri & shortcuts).`, 400);
-    const lit = await askLights(hh, people.find((x) => x.me)?.first || "", text);
+    const lit = house?.lights_mode ? await askLights(hh, people.find((x) => x.me)?.first || "", text) : null;
     if (lit) {
       // "Undo" puts back notes and lists, not lights: don't let it reach past this to an older change.
       if (tok.last_voice) await admin.from("user_tokens").update({ last_voice: null }).eq("user_id", me);
