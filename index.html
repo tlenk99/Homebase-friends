@@ -168,7 +168,7 @@ button{cursor:pointer}
 .h3d-tools{position:absolute;top:10px;right:10px;left:10px;display:flex;gap:8px;justify-content:flex-end;pointer-events:none;z-index:2}
 .h3d-tools>*{pointer-events:auto}
 .h3d-tools .btn{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-.h3d-hint{position:absolute;left:10px;right:10px;bottom:10px;text-align:center;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--surface) 86%,transparent);border-radius:10px;padding:7px 10px;pointer-events:none;z-index:2}
+.h3d-hint{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:10px;text-align:left;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--surface) 86%,transparent);border-radius:10px;padding:7px 10px;pointer-events:none;z-index:2}
 .h3d-size{position:absolute;left:10px;right:10px;bottom:68px;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--surface) 86%,transparent);border-radius:10px;padding:6px 12px;z-index:2}
 .h3d-size input{flex:1;accent-color:var(--accent)}
 .plan-pick{display:flex;flex-direction:column;align-items:center;gap:8px;border:1.5px dashed var(--line);border-radius:14px;padding:18px 12px;text-align:center}
@@ -184,7 +184,7 @@ button{cursor:pointer}
 .h3d-handle{display:none;width:22px;height:22px;border-radius:7px;background:var(--accent);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:auto;cursor:nwse-resize;touch-action:none}
 .h3d-editing .h3d-handle{display:block}
 .h3d-editing .h3d-dot{width:22px;height:22px;cursor:grab;border-color:var(--accent)}
-.h3d-editing .h3d-room{pointer-events:none;opacity:.85}
+.h3d-editing .h3d-room{cursor:grab;border-color:color-mix(in srgb,var(--accent) 70%,#fff)}
 .join-code{font:800 30px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-align:center;padding:14px;border-radius:14px;background:var(--accent-soft);color:var(--ink);user-select:all}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
@@ -2484,6 +2484,40 @@ async function loadPlanImage(){
     if(LT.planImg&&LT.h3d) LT.h3d.setPlanImage(LT.planImg);
   }catch(e){}
 }
+/* Rooms by hand: add one (a bathroom or hall with no lights), rename one, or delete one that has no lights. */
+function openRoomSheet(name){
+  if(!LT.h3d) return;
+  const isNew=name==null, hasLights=!isNew&&LT.h3d.roomHasLights(name);
+  const input=h('input',{type:'text',id:'rm-name',maxlength:'30',autocomplete:'off',placeholder:'e.g. Bathroom, Hall, Closet'});
+  if(!isNew&&name!=='Other') input.value=name;
+  const err=h('p',{class:'auth-err',role:'alert'});
+  const save=h('button',{class:'btn primary',type:'button',onclick:async()=>{
+    err.textContent=''; const v=input.value.replace(/\s+/g,' ').trim();
+    if(!v){ err.textContent='Give the room a name.'; input.focus(); return; }
+    if(!LT.h3d){ closeSheet(); return; }
+    if(isNew){ LT.h3d.addRoom(v); closeSheet(); toast('Room added beside your home. Drag it into place and drag its corner to resize it.'); return; }
+    if(v===name){ closeSheet(); return; }
+    if(LT.h3d.hasRoom(v)){ err.textContent='There\'s already a room with that name.'; return; }
+    if(!hasLights){ LT.h3d.renameRoom(name,v); closeSheet(); return; }
+    // a room with lights: its lights (and Alexa buttons) move to the new name too
+    save.disabled=true; save.textContent='Saving…';
+    try{
+      const d0=LT.data||{lights:[],buttons:[]};
+      const items=[...(d0.lights||[]),...(d0.buttons||[])].filter(x=>(x.room||'Other')===name);
+      let d=null; for(const x of items) d=await lightsCall({action:'edit',id:x.id,name:x.name,room:v});
+      LT.h3d&&LT.h3d.renameRoom(name,v); if(d) LT.data=d; if(LT.room===name) LT.room=v;
+      closeSheet(); V.lights.paint();
+    }catch(e){ err.textContent=e.message; save.disabled=false; save.textContent='Save'; }
+  }},isNew?'Add room':'Save');
+  input.addEventListener('keydown',e=>{ if(e.key==='Enter') save.click(); });
+  const del=!isNew&&!hasLights?armedBtn('Delete room',()=>{ LT.h3d&&LT.h3d.deleteRoom(name); closeSheet(); toast(`Deleted ${name}`); }):null;
+  shell(isNew?'Add a room':'Room',h('div',{style:'display:flex;flex-direction:column;gap:12px'},
+    isNew?h('p',{style:'margin:0',text:'Add the rooms that have no lights, like a bathroom or hallway, so your 3D home matches your place.'}):null,
+    h('label',{class:'field',for:'rm-name'},h('span',{class:'field-label',text:'Room name'}),input),err,
+    hasLights?h('p',{class:'hint',style:'margin:0',text:'This room has lights, so it stays. Renaming it moves its lights to the new name too.'}):null),
+    h('div',{class:'sheet-foot'},del||h('span'),save));
+  setTimeout(()=>input.focus(),60);
+}
 async function planPictures(file){
   if(!/^image\//.test(file.type||'image/')) throw new Error('Choose a picture (JPG, PNG or a screenshot) of the floor plan.');
   const url=URL.createObjectURL(file);
@@ -2505,13 +2539,13 @@ function openFloorPlan(){
   const preview=has&&LT.planImg?h('img',{alt:'Your floor plan'}):null; if(preview) preview.src=LT.planImg;
   let box=null;
   file.onchange=async()=>{ const f=file.files&&file.files[0]; if(!f||!LT.h3d) return;
-    err.textContent=''; pick.disabled=true; pick.textContent='Reading your plan…'; status.textContent='Finding the rooms. This can take up to a minute.';
+    err.textContent=''; pick.disabled=true; pick.textContent=LT.data&&LT.data.ai===false?'Adding your plan…':'Reading your plan…'; status.textContent=LT.data&&LT.data.ai===false?'':'Finding the rooms. This can take up to a minute.';
     try{
       const p=await planPictures(f);
       let pv=box.querySelector('img'); if(!pv){ pv=h('img',{alt:'Your floor plan'}); box.prepend(pv); } pv.src=p.small;
       const rooms=[...new Set(((LT.data&&LT.data.lights)||[]).map(l=>l.room).filter(Boolean))];
       let res=null;
-      try{ res=await lightsCall({action:'plan_read',image:p.big,rooms}); }catch(e){ if(e.message!=='ai_off') throw e; }
+      if(!(LT.data&&LT.data.ai===false)) try{ res=await lightsCall({action:'plan_read',image:p.big,rooms}); }catch(e){ if(e.message!=='ai_off') throw e; }
       if(!LT.h3d) return;
       if(res) LT.h3d.usePlan(res); else LT.h3d.tracePlan(p.aspect);
       LT.planImg=p.small; LT.h3d.setPlanImage(p.small);
@@ -2523,10 +2557,12 @@ function openFloorPlan(){
   };
   const remove=has?armedBtn('Remove plan',()=>{ LT.h3d&&LT.h3d.removePlan(); LT.planImg=null; lightsCall({action:'plan_save',image:null}).catch(()=>{}); closeSheet(); toast('Floor plan removed'); V.lights.paint(); }):null;
   shell('Your floor plan',h('div',{style:'display:flex;flex-direction:column;gap:12px'},
-    h('p',{style:'margin:0',text:'Add a picture of your floor plan, like a screenshot from your lease or the listing, or a photo of a sketch. Homebase reshapes the 3D home to match: the rooms, their sizes and where they sit.'}),
+    h('p',{style:'margin:0',text:LT.data&&LT.data.ai===false
+      ?'Add a picture of your floor plan, like a screenshot from your lease or the listing, or a photo of a sketch. It goes under your 3D home, sized to fit, so you can line the rooms up with it. Use "Add room" for rooms with no lights, like a bathroom or hallway.'
+      :'Add a picture of your floor plan, like a screenshot from your lease or the listing, or a photo of a sketch. Homebase reshapes the 3D home to match: the rooms, their sizes and where they sit.'}),
     box=h('div',{class:'plan-pick'},preview,pick,window.HB_DEMO?h('button',{class:'btn small',type:'button',onclick:async(e)=>{ e.target.disabled=true;
       try{ const bl=await (await fetch('demo-plan.jpg')).blob(); const dt=new DataTransfer(); dt.items.add(new File([bl],'plan.jpg',{type:'image/jpeg'})); file.files=dt.files; file.onchange(); }catch(x){ err.textContent="Couldn't load the sample plan."; } }},'Use the sample plan'):null,file,status),err,
-    h('p',{class:'hint',style:'margin:0',text:'Plans with measurements printed on them come out the most accurate. Afterwards, drag rooms and lights to fine-tune.'})),
+    h('p',{class:'hint',style:'margin:0',text:LT.data&&LT.data.ai===false?'Tip: drag the "Plan size" slider until the plan\'s rooms are about the size of yours, then drag each room over its spot.':'Plans with measurements printed on them come out the most accurate. Afterwards, drag rooms and lights to fine-tune.'})),
     h('div',{class:'sheet-foot'},remove||h('span'),h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Close')));
 }
 const PROVIDER_NAMES={govee:'Govee',lifx:'LIFX',hue:'Philips Hue'};
@@ -2555,7 +2591,9 @@ V.lights={
       tools.append(h('button',{class:'btn small',type:'button',onclick:()=>openFloorPlan()},'Floor plan'),
         armedBtn('Start over',()=>{ LT.h3d&&LT.h3d.reset(); LT.planImg=null; lightsCall({action:'plan_save',image:null}).catch(()=>{}); toast('Layout reset'); this.paint(); }),
         h('button',{class:'btn small primary',type:'button',onclick:()=>{ LT.editing=false; LT.h3d&&LT.h3d.setEditing(false); this.paint(); }},'Done'));
-      host.append(tools,h('div',{class:'h3d-hint',text:'Drag lights and rooms to where they really are. Drag a room\'s corner to resize it.'}));
+      host.append(tools,h('div',{class:'h3d-hint'},
+        h('button',{class:'btn small',type:'button',style:'pointer-events:auto;flex:none',onclick:()=>openRoomSheet()},icon('plus'),'Add room'),
+        h('span',{text:'Drag rooms and lights into place, and a corner to resize. Tap a room\'s name to rename it.'})));
       if(LT.h3d&&LT.h3d.hasPlan){
         const r=h('input',{type:'range',min:'3',max:'30',step:'0.1','aria-label':'Floor plan picture size'});
         r.value=String(LT.h3d.planWidth()||10);
@@ -2580,6 +2618,7 @@ V.lights={
       LT.h3d=m.mount3d(canvasHost,{data:LT.data,layout:(LT.data&&LT.data.layout)||null,capture:!!window.HB_CAPTURE,
         toggle:id=>{ const l=((LT.data&&LT.data.lights)||[]).find(x=>x.id===id); if(l) this.act({action:'set',id,on:!l.is_on},()=>{ l.is_on=!l.is_on; }); },
         onRoom:r=>{ LT.room=r; LT.h3d&&LT.h3d.focus(r); this.paint(); },
+        onEditRoom:r=>openRoomSheet(r),
         save:layout=>saveLayout(layout)});
       LT.h3d.setEditing(LT.editing);
       if(window.HB_CAPTURE) window.__h3d=LT.h3d;

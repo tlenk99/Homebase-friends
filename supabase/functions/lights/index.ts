@@ -389,7 +389,7 @@ async function snapshot(household: string) {
     admin.from("fl_buttons").select("id,name,room").eq("household", household).order("created_at"),
     admin.from("fl_sync").select("providers,layout").eq("household", household).maybeSingle()]);
   return { lights: lights.map(({ household: _h, sku: _s, device: _d, ...l }) => l), buttons: buttons || [],
-    providers: (sync?.providers as string[]) || [], layout: sync?.layout ?? null };
+    providers: (sync?.providers as string[]) || [], layout: sync?.layout ?? null, ai: !!Deno.env.get("ANTHROPIC_API_KEY") };
 }
 async function setLight(household: string, l: Light, p: Patch) {
   const key = await keyFor(household, l.provider);

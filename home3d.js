@@ -386,7 +386,11 @@ export function mount3d(host, opts) {
     el.className = 'h3d-room';
     el.innerHTML = '<span class="dot"></span>';
     el.append(name);
-    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    el.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      // editing: drag the label to move its room, or tap it to rename the room
+      if (editing) { e.preventDefault(); const rr = layout.rooms[name]; begin(e, { type: 'room', name, x0: rr.x, z0: rr.z, label: true }); }
+    });
     el.addEventListener('click', (e) => { e.stopPropagation(); if (!editing) opts.onRoom?.(name === OTHER ? '' : name); });
     room.label = new CSS2DObject(el);
     room.label.position.set(rect.w / 2, 0.02, rect.d - 0.28);
@@ -873,6 +877,7 @@ export function mount3d(host, opts) {
     controls.enabled = true;
     const d = drag;
     drag = null;
+    if (d && !moved && d.label) { opts.onEditRoom?.(d.name); return; }
     if (!d || !moved) return;
     if (d.type === 'light' && Number.isFinite(d.x)) layout.lights[d.id] = { room: d.room, x: +d.x.toFixed(2), z: +d.z.toFixed(2) };
     if (d.type === 'size') {
@@ -999,6 +1004,37 @@ export function mount3d(host, opts) {
     },
     setPlanImage,
     get hasPlan() { return !!layout.plan; },
+    /** Rooms the user adds by hand (no lights in them): placed beside the home, to drag into place. Returns the name used. */
+    addRoom(name) {
+      let n = String(name || 'Room').replace(/\s+/g, ' ').trim().slice(0, 30) || 'Room';
+      if (layout.rooms[n]) { let i = 2; while (layout.rooms[`${n} ${i}`]) i++; n = `${n} ${i}`; }
+      const kind = kindOf(n), [w, d] = SIZE[kind] || SIZE.room;
+      const b = bounds(), p = layout.plan;     // just right of the home (and its plan), so it doesn't sit on another room
+      const x = Math.max(b.cx + b.w / 2, p ? p.x + p.w : -Infinity) + 0.4;
+      layout.rooms[n] = { x: snap(x), z: snap(b.cz - b.d / 2), w, d, extra: true };
+      rebuild();
+      frame(true);
+      opts.save?.(JSON.parse(JSON.stringify(layout)));
+      return n;
+    },
+    /** Renames a room in the layout. For a room with lights, rename the lights' room too (the app does). */
+    renameRoom(from, to) {
+      if (!layout.rooms[from] || from === to) return;
+      layout.rooms[to] = layout.rooms[from];
+      delete layout.rooms[from];
+      for (const pl of Object.values(layout.lights || {})) if (pl && pl.room === from) pl.room = to;
+      if (!roomNames().includes(from)) rebuild();
+      opts.save?.(JSON.parse(JSON.stringify(layout)));
+    },
+    deleteRoom(name) {
+      if (!layout.rooms[name] || roomNames().includes(name)) return false;
+      delete layout.rooms[name];
+      rebuild();
+      opts.save?.(JSON.parse(JSON.stringify(layout)));
+      return true;
+    },
+    roomHasLights(name) { return roomNames().includes(name); },
+    hasRoom(name) { return !!layout.rooms[name]; },
     reset() {
       layout = { v: 1, rooms: autoRooms(roomNames()), lights: {}, plan: null };
       setPlanImage(null);
