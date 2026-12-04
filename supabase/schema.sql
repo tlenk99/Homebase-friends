@@ -884,3 +884,6 @@ end $$;
 revoke execute on function public.solo_only_alone() from public, anon, authenticated;
 drop trigger if exists solo_only_alone on public.households;
 create trigger solo_only_alone before update of solo on public.households for each row execute function public.solo_only_alone();
+
+-- the 3D home on the Lights tab: where each room and light sits (saved by the lights function)
+alter table public.fl_sync add column if not exists layout jsonb;

@@ -313,9 +313,11 @@ async function sync(household: string, force = false) {
   }
 }
 async function snapshot(household: string) {
-  const [lights, { data: buttons }, providers] = await Promise.all([loadLights(household),
-    admin.from("fl_buttons").select("id,name,room").eq("household", household).order("created_at"), providersOf(household)]);
-  return { lights: lights.map(({ household: _h, sku: _s, device: _d, ...l }) => l), buttons: buttons || [], providers };
+  const [lights, { data: buttons }, { data: sync }] = await Promise.all([loadLights(household),
+    admin.from("fl_buttons").select("id,name,room").eq("household", household).order("created_at"),
+    admin.from("fl_sync").select("providers,layout").eq("household", household).maybeSingle()]);
+  return { lights: lights.map(({ household: _h, sku: _s, device: _d, ...l }) => l), buttons: buttons || [],
+    providers: (sync?.providers as string[]) || [], layout: sync?.layout ?? null };
 }
 async function setLight(household: string, l: Light, p: Patch) {
   const key = await keyFor(household, l.provider);
@@ -484,6 +486,12 @@ Deno.serve(async (req) => {
       await admin.from("fl_sync").upsert({ household: hh }, { onConflict: "household", ignoreDuplicates: true });
       await setMode(hh);
       return reply(await snapshot(hh));
+    }
+    if (a === "layout") {          // the 3D home's layout
+      const text = JSON.stringify(b.layout ?? null);
+      if (text.length > 30000) throw new Fail("That layout is too big to save.");
+      await admin.from("fl_sync").upsert({ household: hh, layout: b.layout ?? null }, { onConflict: "household" });
+      return reply({ ok: true });
     }
     if (a === "hue_start") return reply({ url: await hueStart(hh) });
     if (a === "button_run") return reply({ ok: true, name: await runButton(hh, String(b.id)) });

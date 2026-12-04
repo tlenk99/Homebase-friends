@@ -92,12 +92,15 @@ setTimeout(() => {   // photos need the page's canvas, so paint them once it exi
 
 /* ---------- lights ---------- */
 const L = {
-  providers: ['govee'],
+  providers: ['govee', 'hue'],
+  layout: null,
   lights: [
     { id: 'govee:1', provider: 'govee', name: 'Floor lamp', room: 'Living room', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 70, color: '#ffd9a0', reachable: true, sort: 0 },
     { id: 'govee:2', provider: 'govee', name: 'TV light strip', room: 'Living room', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 40, color: '#8a2be2', reachable: true, sort: 1 },
     { id: 'govee:3', provider: 'govee', name: 'Bedside lamp', room: 'Bedroom', caps: { color: true, brightness: [1, 100] }, is_on: false, brightness: 30, color: '#ffd9a0', reachable: true, sort: 2 },
-    { id: 'govee:4', provider: 'govee', name: 'Porch light', room: 'Outside', caps: { color: false, brightness: [1, 100] }, is_on: false, brightness: 100, color: null, reachable: true, sort: 3 }],
+    { id: 'govee:4', provider: 'govee', name: 'Porch light', room: 'Outside', caps: { color: false, brightness: [1, 100] }, is_on: false, brightness: 100, color: null, reachable: true, sort: 3 },
+    { id: 'hue:5', provider: 'hue', name: 'Island pendant', room: 'Kitchen', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 80, color: '#ffd9a0', reachable: true, sort: 4 },
+    { id: 'hue:6', provider: 'hue', name: 'Desk lamp', room: 'Office', caps: { color: true, brightness: [1, 100] }, is_on: false, brightness: 90, color: '#ffffff', reachable: true, sort: 5 }],
   buttons: [{ id: 'btn_demo', name: 'Movie time', room: 'Living room' }],
 };
 const snap = () => JSON.parse(JSON.stringify(L));
@@ -108,6 +111,7 @@ function lights(body) {
   if (a === 'room') { L.lights.filter(l => body.room == null || l.room === body.room).forEach(l => { l.is_on = !!body.on; }); return ok({ ...snap(), errors: [] }); }
   if (a === 'edit') { const x = [...L.lights, ...L.buttons].find(y => y.id === body.id); if (x) { x.name = String(body.name || x.name).slice(0, 40); x.room = String(body.room || '').slice(0, 40); } return ok(snap()); }
   if (a === 'button_run') return ok({ ok: true });
+  if (a === 'layout') { L.layout = body.layout || null; return ok({ ok: true }); }
   if (a === 'button_del') { L.buttons = L.buttons.filter(x => x.id !== body.id); return ok(snap()); }
   return ok({ error: 'This is the demo, so it can\'t connect real lights. Start your own Homebase to connect yours.' });
 }

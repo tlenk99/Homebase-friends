@@ -160,6 +160,27 @@ button{cursor:pointer}
 .lt-sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--bg) inset}
 .lt-buttons{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
 .lt-buttons:first-child{border-top:0}
+/* the 3D home (home3d.js) */
+.lt-viewbar{display:flex;gap:10px;align-items:center;margin:4px 0 12px}
+.lt-viewbar .seg{flex:1}
+.h3d{position:relative;aspect-ratio:1/1.08;max-height:64vh;min-height:300px;width:100%;border-radius:var(--radius,18px);overflow:hidden;background:var(--surface-2);touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid var(--line)}
+.h3d canvas{display:block}
+.h3d-tools{position:absolute;top:10px;right:10px;left:10px;display:flex;gap:8px;justify-content:flex-end;pointer-events:none;z-index:2}
+.h3d-tools>*{pointer-events:auto}
+.h3d-tools .btn{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.h3d-hint{position:absolute;left:10px;right:10px;bottom:10px;text-align:center;font-size:13px;color:var(--ink);background:color-mix(in srgb,var(--surface) 86%,transparent);border-radius:10px;padding:7px 10px;pointer-events:none;z-index:2}
+.h3d-msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--muted);font-size:14px}
+.h3d-room{display:flex;align-items:center;gap:5px;font:600 11px/1 var(--font-body);color:#fff;background:rgba(12,16,22,.62);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 9px;white-space:nowrap;pointer-events:auto;cursor:pointer}
+.h3d-room .dot{width:6px;height:6px;border-radius:50%;background:#9aa3ad;opacity:.7}
+.h3d-room.on .dot{background:#F5B83D;opacity:1;box-shadow:0 0 8px #F5B83D}
+.h3d-dot{position:relative;width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(20,26,34,.55);padding:0;pointer-events:auto;cursor:pointer}
+.h3d-dot::before{content:"";position:absolute;inset:-14px;border-radius:50%}
+.h3d-dot.on{background:var(--c);border-color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 35%,transparent),0 0 16px 4px var(--c)}
+.h3d-dot.offline{border-style:dashed;opacity:.6}
+.h3d-handle{display:none;width:22px;height:22px;border-radius:7px;background:var(--accent);border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:auto;cursor:nwse-resize;touch-action:none}
+.h3d-editing .h3d-handle{display:block}
+.h3d-editing .h3d-dot{width:22px;height:22px;cursor:grab;border-color:var(--accent)}
+.h3d-editing .h3d-room{pointer-events:none;opacity:.85}
 .join-code{font:800 30px/1.1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;text-align:center;padding:14px;border-radius:14px;background:var(--accent-soft);color:var(--ink);user-select:all}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
@@ -558,6 +579,7 @@ body.tab-lights{padding-bottom:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 </head>
 <body>
 <header class="top"><div class="wrap">
@@ -2434,7 +2456,15 @@ function fabAction(){
 
 /* LIGHTS: each home's own Govee and LIFX lights and Alexa routine buttons, room by room.
    Everything goes through the "lights" function, which keeps the keys; the app never sees them. */
-const LT={data:null,err:''};
+const LT={data:null,err:'',room:null,h3d:null,h3dHost:null,editing:false,
+  view:(()=>{ try{ return localStorage.getItem(LSP+'lt-view')||'list'; }catch(e){ return 'list'; } })()};
+function drop3d(){ if(LT.h3d){ try{ LT.h3d.destroy(); }catch(e){} } LT.h3d=null; LT.h3dHost=null; LT.editing=false; }
+let layoutTimer=0;
+function saveLayout(layout){
+  if(LT.data) LT.data.layout=layout;
+  clearTimeout(layoutTimer);
+  layoutTimer=setTimeout(()=>lightsCall({action:'layout',layout}).catch(e=>toast(e.message)),600);
+}
 async function lightsCall(body){
   const hb=window.homebase; if(!hb) throw new Error('Not signed in.');
   const {data,error}=await hb.client.functions.invoke('lights',{body});
@@ -2458,7 +2488,38 @@ V.lights={
   root:null, iv:0,
   mount(root){ this.root=h('div',{class:'lt'}); root.append(this.root); this.paint(); this.load();
     clearInterval(this.iv); this.iv=setInterval(()=>{ if(S.tab==='lights'&&!document.hidden&&!document.querySelector('.sheet')) this.load(); },25000); },
-  hide(){ clearInterval(this.iv); },
+  hide(){ clearInterval(this.iv); drop3d(); },
+  view3d(d){
+    if(!LT.h3dHost) LT.h3dHost=h('div',{class:'h3d'});
+    const host=LT.h3dHost;
+    host.querySelectorAll('.h3d-tools,.h3d-hint').forEach(x=>x.remove());
+    const tools=h('div',{class:'h3d-tools'});
+    if(LT.editing){
+      tools.append(armedBtn('Start over',()=>{ LT.h3d&&LT.h3d.reset(); toast('Layout reset'); }),
+        h('button',{class:'btn small primary',type:'button',onclick:()=>{ LT.editing=false; LT.h3d&&LT.h3d.setEditing(false); this.paint(); }},'Done'));
+      host.append(tools,h('div',{class:'h3d-hint',text:'Drag lights and rooms to where they really are. Drag a room\'s corner to resize it.'}));
+    } else {
+      if(LT.room!=null) tools.append(h('button',{class:'btn small',type:'button',onclick:()=>{ LT.room=null; LT.h3d&&LT.h3d.frame(); this.paint(); }},'All rooms'));
+      else tools.append(h('button',{class:'btn small',type:'button',onclick:()=>LT.h3d&&LT.h3d.frame()},'Fit'));
+      tools.append(h('button',{class:'btn small',type:'button',onclick:()=>{ LT.editing=true; LT.room=null; LT.h3d&&(LT.h3d.setEditing(true),LT.h3d.frame()); this.paint(); }},'Edit layout'));
+      host.append(tools);
+    }
+    if(LT.h3d){ LT.h3d.update(d); return host; }
+    if(LT.h3dLoading) return host;
+    LT.h3dLoading=true;
+    const msg=h('div',{class:'h3d-msg',text:'Building your home…'}); host.prepend(msg);
+    import('./home3d.js').then(m=>{
+      LT.h3dLoading=false; msg.remove();
+      if(LT.view!=='3d'||S.tab!=='lights'||LT.h3dHost!==host) return;
+      const canvasHost=h('div',{style:'position:absolute;inset:0'}); host.prepend(canvasHost);
+      LT.h3d=m.mount3d(canvasHost,{data:LT.data,layout:(LT.data&&LT.data.layout)||null,capture:!!window.HB_CAPTURE,
+        toggle:id=>{ const l=((LT.data&&LT.data.lights)||[]).find(x=>x.id===id); if(l) this.act({action:'set',id,on:!l.is_on},()=>{ l.is_on=!l.is_on; }); },
+        onRoom:r=>{ LT.room=r; LT.h3d&&LT.h3d.focus(r); this.paint(); },
+        save:layout=>saveLayout(layout)});
+      LT.h3d.setEditing(LT.editing);
+    }).catch(e=>{ LT.h3dLoading=false; console.warn(e); msg.textContent="The 3D view can't run on this device. The list still works."; });
+    return host;
+  },
   update(){},
   async load(force){ try{ LT.data=await lightsCall({action:force?'refresh':'list'}); LT.err=''; }catch(e){ LT.err=e.message; } if(S.tab==='lights') this.paint(); },
   async act(body,optimistic){
@@ -2487,7 +2548,18 @@ V.lights={
     rooms.sort((a,b)=>(a==='')-(b===''));
     const out=[];
     if(LT.err) out.push(h('div',{class:'banner',role:'status'},icon('alert'),h('span',{text:LT.err})));
-    for(const room of rooms){
+    let show=rooms;
+    if(lights.length){
+      out.push(h('div',{class:'lt-viewbar'},h('div',{class:'seg',role:'group','aria-label':'Lights view'},
+        [['list','List'],['3d','3D home']].map(([k,l])=>h('button',{type:'button','aria-pressed':String(LT.view===k),onclick:()=>{
+          LT.view=k; try{ localStorage.setItem(LSP+'lt-view',k); }catch(e){} if(k!=='3d'){ drop3d(); LT.room=null; } this.paint(); }},l)))));
+      if(LT.view==='3d'){
+        out.push(this.view3d(d));
+        if(LT.room!=null&&rooms.includes(LT.room)) show=[LT.room]; else LT.room=null;
+        out.push(h('div',{style:'height:6px'}));
+      }
+    } else if(LT.h3d) drop3d();
+    for(const room of show){
       const ls=lights.filter(l=>(l.room||'')===room), bs=buttons.filter(b=>(b.room||'')===room);
       const anyOn=ls.some(l=>l.is_on);
       const action=ls.length>1?h('button',{class:'btn small',type:'button',onclick:()=>this.act({action:'room',room,on:!anyOn},()=>ls.forEach(l=>{l.is_on=!anyOn;}))},anyOn?'All off':'All on'):null;

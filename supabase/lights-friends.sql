@@ -74,3 +74,6 @@ begin
 end $$;
 drop trigger if exists fl_forget_home on public.households;
 create trigger fl_forget_home after delete on public.households for each row execute function public.fl_forget_home();
+
+-- the 3D home on the Lights tab: where each room and light sits (saved by the lights function)
+alter table public.fl_sync add column if not exists layout jsonb;
