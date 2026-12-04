@@ -2442,8 +2442,14 @@ async function lightsCall(body){
   if(data&&data.error) throw new Error(data.error);
   return data;
 }
-const PROVIDER_NAMES={govee:'Govee',lifx:'LIFX'};
+const PROVIDER_NAMES={govee:'Govee',lifx:'LIFX',hue:'Philips Hue'};
 const LIGHT_COLORS=[['#ffd9a0','Warm white'],['#ffffff','White'],['#ff0000','Red'],['#ff7a00','Orange'],['#00c853','Green'],['#0050ff','Blue'],['#8a2be2','Purple'],['#ff4fa3','Pink']];
+async function checkHueReturn(){
+  let t=0; try{ t=+localStorage.getItem(LSP+'hue-pending')||0; }catch(e){}
+  if(!t||Date.now()-t>20*60000) return;
+  try{ const d=await lightsCall({action:'refresh'}); if(!(d.providers||[]).includes('hue')) return;
+    localStorage.removeItem(LSP+'hue-pending'); LT.data=d; toast('Philips Hue connected'); await afterLightsChange(); go('lights'); }catch(e){}
+}
 async function afterLightsChange(){
   const hb=window.homebase; try{ applyHome(await hb.home.info()); }catch(e){}
   renderTabs();
@@ -2544,8 +2550,8 @@ function lightChoices(provs){
   return [
     opt('govee',provs.includes('govee')?'Govee (connected: update key)':'Govee','Paste the free API key from the Govee Home app'),
     opt('lifx',provs.includes('lifx')?'LIFX (connected: update token)':'LIFX','Paste a token from cloud.lifx.com'),
-    opt('alexa','Any light Alexa controls','Kasa, Wyze, Sengled, Ring and more: add a button that runs an Alexa routine'),
-    h('div',{class:'choice',style:'opacity:.6'},h('span',{class:'lead event'},icon('bulb')),h('span',null,h('b',{text:'Philips Hue'}),h('span',{text:'Coming soon. For now, add Hue through Alexa.'})))];
+    opt('hue',provs.includes('hue')?'Philips Hue (connected: sign in again)':'Philips Hue','Sign in with your Hue account'),
+    opt('alexa','Any light Alexa controls','Kasa, Wyze, Sengled, Ring and more: add a button that runs an Alexa routine')];
 }
 function openLightsConnect(which){
   const provs=(LT.data&&LT.data.providers)||[];
@@ -2563,6 +2569,16 @@ function openLightsConnect(which){
       h('p',{class:'hint',style:'margin:0',text:'The key is kept locked in your home\'s vault. Only Homebase\'s lights service can read it, never the app or other homes.'})),
       h('div',{class:'sheet-foot'},back,go_));
     setTimeout(()=>key.focus(),60); return;
+  }
+  if(which==='hue'){
+    const err=h('p',{class:'auth-err',role:'alert'});
+    const go_=h('button',{class:'btn primary',type:'button',onclick:async()=>{ err.textContent=''; go_.disabled=true; go_.textContent='Opening Hue…';
+      try{ const d=await lightsCall({action:'hue_start'}); if(!provs.includes('hue')) try{ localStorage.setItem(LSP+'hue-pending',String(Date.now())); }catch(e){} location.href=d.url; }
+      catch(e){ err.textContent=e.message; go_.disabled=false; go_.textContent='Sign in to Hue'; } }},'Sign in to Hue');
+    shell('Connect Philips Hue',h('div',{style:'display:flex;flex-direction:column;gap:12px'},steps(['Your Hue Bridge should already be set up in the Hue app, signed in to your Hue account.','Tap "Sign in to Hue", sign in with that account and tap Allow (or Yes) to let Homebase control your lights.','Hue sends you back here and your lights show up, grouped by the rooms you made in the Hue app. If it opens in a browser instead, close it and come back to Homebase.']),err,
+      h('p',{class:'hint',style:'margin:0',text:'Homebase never sees your Hue password. The sign-in is kept locked in your home\'s vault, and you can disconnect any time.'})),
+      h('div',{class:'sheet-foot'},back,go_));
+    return;
   }
   if(which==='alexa'){
     const name=h('input',{type:'text',id:'lt-bname',autocomplete:'off',placeholder:'e.g. Bedroom on'});
@@ -2645,6 +2661,9 @@ async function boot(){
   $('alertBtn').append(icon('bell')); $('alertBtn').addEventListener('click',openAlerts);
   $('searchBtn').append(icon('search')); $('searchBtn').addEventListener('click',openSearch);
   $('fab').append(icon('plus')); $('fab').addEventListener('click',fabAction);
+  const hueBack=new URLSearchParams(location.search).get('hue');
+  if(hueBack){ try{ localStorage.removeItem(LSP+'hue-pending'); history.replaceState(null,'',location.pathname+location.search.replace(/[?&]hue=[^&]*/,'').replace(/^&/,'?')+'#lights'); }catch(e){}
+    setTimeout(()=>toast({ok:'Philips Hue connected',cancelled:'Hue sign-in was cancelled',expired:'That Hue sign-in took too long. Try again.',nobridge:"Signed in, but Hue couldn't find a bridge on that account",bad:"Couldn't finish connecting Hue. Try again."}[hueBack]||"Couldn't finish connecting Hue. Try again."),400); }
   const initial=location.hash.slice(1);
   S.tab=V[initial]?initial:'today';
   go(S.tab);
@@ -2687,7 +2706,7 @@ async function boot(){
   loadWeather();
   // refresh relative dates when the app comes back after midnight
   let day=today();
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; loadWeather(); if(today()!==day){ day=today(); runAutopay(); go(S.tab); } });
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; loadWeather(); checkHueReturn(); if(today()!==day){ day=today(); runAutopay(); go(S.tab); } });
 }
 boot();
 })();

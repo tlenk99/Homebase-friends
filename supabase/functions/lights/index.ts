@@ -1,7 +1,9 @@
-// Homebase lights for every home: Govee and LIFX (each home pastes its own key) and Alexa routine
-// buttons (any light Alexa controls). Keys and Alexa links stay in the database vault.
+// Homebase lights for every home: Govee and LIFX (each home pastes its own key), Philips Hue (each home signs in
+// to its own Hue account) and Alexa routine buttons (any light Alexa controls). Keys, Hue sign-ins and Alexa links
+// stay in the database vault.
 //  - From the app (signed in): { action: "list" | "refresh" | "connect" | "disconnect" | "set" | "room" | "edit"
-//                                | "button_add" | "button_run" | "button_del", ... }
+//                                | "button_add" | "button_run" | "button_del" | "hue_start", ... }
+//  - From Hue's sign-in page (GET, the Hue app's callback URL): ?code=...&state=...
 //  - From Siri (the quick function, with the cron secret): { type: "say", household, by, text }
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -22,7 +24,9 @@ type Light = { household: string; id: string; provider: string; sku: string; dev
 type Found = Omit<Light, "household" | "sort" | "room"> & { room?: string; state?: boolean };
 type Patch = { on?: boolean; brightness?: number; color?: string };
 type Provider = { list(): Promise<Found[]>; state?(l: Light): Promise<Partial<Light>>; set(l: Light, p: Patch): Promise<void> };
-const PROVIDERS = ["govee", "lifx"];
+const PROVIDERS = ["govee", "lifx"];   // pasted keys; Hue connects by signing in
+const NAMES: Record<string, string> = { govee: "Govee", lifx: "LIFX", hue: "Hue" };
+const APP_URL = "https://tlenk99.github.io/Homebase-friends/";
 const hex = (n: number) => "#" + Math.max(0, Math.min(0xffffff, Math.round(n))).toString(16).padStart(6, "0");
 
 // ---------- Govee ----------
@@ -119,14 +123,143 @@ function lifx(token: string): Provider {
   };
 }
 
+// ---------- Philips Hue (Remote API: OAuth sign-in, then the bridge's CLIP v2 API through Hue's cloud) ----------
+const HUE = "https://api.meethue.com";
+type HueTok = { access: string; refresh: string; exp: number; user: string };
+function hueApp() {
+  const id = Deno.env.get("HUE_CLIENT_ID") || "", secret = Deno.env.get("HUE_CLIENT_SECRET") || "";
+  if (!id || !secret) throw new Fail("Hue isn't set up on this Homebase yet. Ask whoever runs it.", 503);
+  return { id, secret };
+}
+async function hueToken(form: Record<string, string>) {
+  const { id, secret } = hueApp();
+  const res = await fetch(HUE + "/v2/oauth2/token", { method: "POST", body: new URLSearchParams(form), signal: AbortSignal.timeout(10000),
+    headers: { Authorization: "Basic " + btoa(id + ":" + secret), "Content-Type": "application/x-www-form-urlencoded" } });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.access_token) {
+    console.warn("[lights] hue token", res.status, JSON.stringify(j).slice(0, 200));
+    throw new Fail("Hue sign-in expired. Connect Hue again from the Lights tab.", 409);
+  }
+  return j as { access_token: string; refresh_token?: string; expires_in?: number };
+}
+const tokOf = (j: { access_token: string; refresh_token?: string; expires_in?: number }, user: string, old?: HueTok): HueTok =>
+  ({ access: j.access_token, refresh: j.refresh_token || (old ? old.refresh : ""), exp: Date.now() + (Number(j.expires_in) || 604800) * 1000, user });
+// colours: Hue speaks CIE xy, the app speaks hex
+function hexToXy(c: string) {
+  const lin = (v: number) => (v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92);
+  const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(c.slice(i, i + 2), 16) / 255));
+  const X = r * 0.4124 + g * 0.3576 + b * 0.1805, Y = r * 0.2126 + g * 0.7152 + b * 0.0722, Z = r * 0.0193 + g * 0.1192 + b * 0.9505;
+  const sum = X + Y + Z;
+  return sum ? { x: +(X / sum).toFixed(4), y: +(Y / sum).toFixed(4) } : { x: 0.3127, y: 0.329 };
+}
+function xyToHex(x: number, y: number): string | null {
+  if (!(y > 0)) return null;
+  const X = x / y, Z = (1 - x - y) / y;
+  let rgb = [3.2406 * X - 1.5372 - 0.4986 * Z, -0.9689 * X + 1.8758 + 0.0415 * Z, 0.0557 * X - 0.204 + 1.057 * Z].map((v) => Math.max(0, v));
+  const m = Math.max(...rgb); if (!m) return null;
+  rgb = rgb.map((v) => v / m);
+  if (Math.min(...rgb) > 0.8) return null;                    // white-ish: no colour to show
+  const enc = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+  return "#" + rgb.map((v) => Math.round(enc(v) * 255).toString(16).padStart(2, "0")).join("");
+}
+// the app's swatches: a Hue light set to one reads back as that swatch, not a near miss
+const SWATCHES = ["#ffd9a0", "#ffffff", "#ff0000", "#ff7a00", "#00c853", "#0050ff", "#8a2be2", "#ff4fa3"].map((c) => ({ c, ...hexToXy(c) }));
+function hueColor(x: number, y: number) {
+  const near = SWATCHES.map((s) => ({ s, d: Math.hypot(s.x - x, s.y - y) })).sort((p, q) => p.d - q.d)[0];
+  return near.d < 0.02 ? near.s.c : xyToHex(x, y);
+}
+function hue(raw: string, household: string): Provider {
+  let tok: HueTok;
+  try { tok = JSON.parse(raw); } catch { throw new Fail("Hue isn't connected anymore. Connect it again.", 409); }
+  async function access() {
+    if (Date.now() < tok.exp - 120000) return tok.access;
+    tok = tokOf(await hueToken({ grant_type: "refresh_token", refresh_token: tok.refresh }), tok.user, tok);
+    await admin.rpc("fl_secret_set", { p_household: household, p_kind: "hue", p_value: JSON.stringify(tok) });
+    return tok.access;
+  }
+  async function req(method: string, path: string, body?: unknown) {
+    const res = await fetch(HUE + "/route/clip/v2/resource" + path, { method, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000),
+      headers: { Authorization: "Bearer " + await access(), "hue-application-key": tok.user, "Content-Type": "application/json" } });
+    if (res.status === 401 || res.status === 403) throw new Fail("Hue sign-in expired. Connect Hue again from the Lights tab.", 409);
+    if (res.status === 429) throw new Fail("Hue is busy (too many changes at once). Try again in a moment.", 429);
+    const j = await res.json().catch(() => null);
+    if (!res.ok) {
+      const why = (j && j.errors && j.errors[0] && j.errors[0].description) || "";
+      throw new Fail(res.status === 503 || /bridge/i.test(why) ? "Can't reach your Hue Bridge. Is it plugged in and online?" : `Hue: ${why || res.status}`, 502);
+    }
+    return j;
+  }
+  return {
+    async list() {
+      const [lights, rooms] = await Promise.all([req("GET", "/light"), req("GET", "/room").catch(() => ({ data: [] }))]);
+      const roomOf = new Map<string, string>();
+      for (const r of rooms.data || []) for (const c of r.children || []) if (c.rtype === "device") roomOf.set(c.rid, String((r.metadata && r.metadata.name) || ""));
+      return (lights.data || []).map((d: any) => {
+        const xy = d.color && d.color.xy;
+        return { id: "hue:" + d.id, provider: "hue", sku: d.dimming ? "" : "nodim", device: String(d.id),
+          name: String((d.metadata && d.metadata.name) || "Light"), room: roomOf.get(d.owner && d.owner.rid) || "",
+          caps: { color: !!d.color, brightness: [1, 100] as [number, number] },
+          is_on: !!(d.on && d.on.on), brightness: Math.max(1, Math.round(Number(d.dimming && d.dimming.brightness) || 100)),
+          color: xy && d.color_temperature && d.color_temperature.mirek_valid ? null : xy ? hueColor(Number(xy.x), Number(xy.y)) : null,
+          reachable: true, state: true };
+      });
+    },
+    async set(l, p) {
+      const body: Record<string, unknown> = { dynamics: { duration: 300 } };
+      if (p.on === false) body.on = { on: false };
+      else if (p.on === true || p.brightness || p.color) body.on = { on: true };
+      if (p.brightness && l.sku !== "nodim") body.dimming = { brightness: p.brightness };
+      if (p.color && l.caps.color) body.color = { xy: hexToXy(p.color) };
+      await req("PUT", `/light/${encodeURIComponent(l.device)}`, body);
+    },
+  };
+}
+// the sign-in round trip carries a signed note of which home asked, good for 15 minutes
+async function sign(text: string) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(await getCronSecret()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("hue:" + text)));
+  return [...sig.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function hueStart(household: string) {
+  const { id } = hueApp();
+  if (!(await getCronSecret())) throw new Fail("Hue isn't set up on this Homebase yet.", 503);
+  const body = `${household}.${Date.now() + 15 * 60000}`;
+  const state = `${body}.${await sign(body)}`;
+  return `${HUE}/v2/oauth2/authorize?${new URLSearchParams({ client_id: id, response_type: "code", state })}`;
+}
+async function hueCallback(url: URL): Promise<string> {
+  const [household, exp, sig] = String(url.searchParams.get("state") || "").split(".");
+  if (!household || !sig || sig !== await sign(`${household}.${exp}`)) return "bad";
+  if (!(Number(exp) > Date.now())) return "expired";
+  const code = url.searchParams.get("code");
+  if (!code) return "cancelled";
+  const j = await hueToken({ grant_type: "authorization_code", code });
+  const auth = { Authorization: "Bearer " + j.access_token, "Content-Type": "application/json" };
+  // let Homebase talk to this bridge: press the link button remotely, then register as an app on it
+  await fetch(HUE + "/route/api/0/config", { method: "PUT", headers: auth, body: JSON.stringify({ linkbutton: true }), signal: AbortSignal.timeout(10000) });
+  const reg = await fetch(HUE + "/route/api", { method: "POST", headers: auth, body: JSON.stringify({ devicetype: "homebase#friends" }), signal: AbortSignal.timeout(10000) });
+  const out = await reg.json().catch(() => null);
+  const user = Array.isArray(out) && out[0] && out[0].success && out[0].success.username;
+  if (!user) { console.warn("[lights] hue whitelist", reg.status, JSON.stringify(out).slice(0, 200)); return "nobridge"; }
+  const tok = tokOf(j, String(user));
+  const found = await hue(JSON.stringify(tok), household).list();
+  await admin.rpc("fl_secret_set", { p_household: household, p_kind: "hue", p_value: JSON.stringify(tok) });
+  const provs = [...new Set([...(await providersOf(household)), "hue"])];
+  await admin.from("fl_sync").upsert({ household, providers: provs, state_at: null }, { onConflict: "household" });
+  await merge(household, "hue", found);
+  await setMode(household);
+  return "ok";
+}
+
 // ---------- a home's lights ----------
 async function keyFor(household: string, provider: string) {
   const { data } = await admin.rpc("fl_secret_get", { p_household: household, p_kind: provider });
   return (data as string) || "";
 }
-function make(provider: string, key: string): Provider {
+function make(provider: string, key: string, household: string): Provider {
   if (provider === "govee") return govee(key);
   if (provider === "lifx") return lifx(key);
+  if (provider === "hue") return hue(key, household);
   throw new Fail("That brand isn't supported yet.");
 }
 async function providersOf(household: string): Promise<string[]> {
@@ -168,9 +301,9 @@ async function sync(household: string, force = false) {
   const lights = await loadLights(household);
   for (const p of (s.providers as string[]) || []) {
     const key = await keyFor(household, p); if (!key) continue;
-    const pv = make(p, key);
+    const pv = make(p, key, household);
     try {
-      if (p === "lifx" || force) await merge(household, p, await pv.list());
+      if (p !== "govee" || force) await merge(household, p, await pv.list());
       if (pv.state) {
         const mine = lights.filter((l) => l.provider === p).slice(0, 25);
         const states = await Promise.all(mine.map((l) => pv.state!(l).then((st) => ({ id: l.id, st }), () => ({ id: l.id, st: { reachable: false } }))));
@@ -186,12 +319,12 @@ async function snapshot(household: string) {
 }
 async function setLight(household: string, l: Light, p: Patch) {
   const key = await keyFor(household, l.provider);
-  if (!key) throw new Fail(`${l.provider === "lifx" ? "LIFX" : "Govee"} isn't connected anymore.`, 409);
+  if (!key) throw new Fail(`${NAMES[l.provider] || "That brand"} isn't connected anymore.`, 409);
   const patch: Patch = {};
   if (typeof p.on === "boolean") patch.on = p.on;
   if (Number.isFinite(p.brightness)) { patch.brightness = Math.max(1, Math.min(100, Math.round(p.brightness!))); if (patch.on === undefined) patch.on = true; }
   if (typeof p.color === "string" && /^#[0-9a-f]{6}$/i.test(p.color)) { patch.color = p.color.toLowerCase(); if (patch.on === undefined) patch.on = true; }
-  await make(l.provider, key).set(l, patch);
+  await make(l.provider, key, household).set(l, patch);
   const next: Partial<Light> = { reachable: true };
   if (patch.on !== undefined) next.is_on = patch.on;
   if (patch.brightness) next.brightness = patch.brightness;
@@ -273,6 +406,13 @@ async function say(household: string, raw: string): Promise<string | null> {
 // ---------- requests ----------
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (req.method === "GET") {         // back from Hue's sign-in page
+    const url = new URL(req.url);
+    if (!url.searchParams.has("state")) return reply({ ok: true });
+    let result = "error";
+    try { result = await hueCallback(url); } catch (e) { console.warn("[lights] hue callback", errText(e)); }
+    return new Response(null, { status: 302, headers: { Location: `${APP_URL}?hue=${result}#lights` } });
+  }
   if (req.method !== "POST") return reply({ error: "Use POST." }, 405);
   let b: Record<string, any> = {};
   try { b = await req.json(); } catch { return reply({ error: "Bad request." }, 400); }
@@ -297,7 +437,7 @@ Deno.serve(async (req) => {
       const provider = String(b.provider || ""), key = String(b.key || "").trim();
       if (!PROVIDERS.includes(provider)) throw new Fail("That brand isn't supported yet.");
       if (key.length < 10 || key.length > 400 || /\s/.test(key)) throw new Fail("That doesn't look like a key. Copy the whole thing.");
-      const found = await make(provider, key).list();          // proves the key works
+      const found = await make(provider, key, hh).list();          // proves the key works
       await admin.rpc("fl_secret_set", { p_household: hh, p_kind: provider, p_value: key });
       const provs = [...new Set([...(await providersOf(hh)), provider])];
       await admin.from("fl_sync").upsert({ household: hh, providers: provs, state_at: null }, { onConflict: "household" });
@@ -345,6 +485,7 @@ Deno.serve(async (req) => {
       await setMode(hh);
       return reply(await snapshot(hh));
     }
+    if (a === "hue_start") return reply({ url: await hueStart(hh) });
     if (a === "button_run") return reply({ ok: true, name: await runButton(hh, String(b.id)) });
     if (a === "button_del") {
       await admin.rpc("fl_secret_del", { p_household: hh, p_kind: "alexa:" + String(b.id) });
