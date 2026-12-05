@@ -45,11 +45,11 @@ Status: written 2026-12-05. Every item has a date: when it shipped (from git), o
 Added 2026-12-05. Raised for the owner; none is approved yet.
 
 - **Host powers:** the host can reset any account's password without the person knowing and sees every email and last sign-in, while the README says each home is private. Partners can also reset each other silently.
-- **Bots at sign-up:** a script could take all 60 accounts. Options: the free Turnstile bot check, or a code to sign up. Also check that Supabase's own sign-up setting is off.
+- **Bots at sign-up:** a script could take all 60 accounts through the app's sign-up. Options: the free Turnstile bot check, or a code to sign up. (Supabase's own sign-up setting was turned off by the owner on 2026-12-05, so the cap can no longer be skipped; the app's sign-up still works through the `account` function.)
 - **People per home:** 6 today, "partner" in the wording.
 - **Privacy:** a privacy note, "Delete my account", and what happens to a leaver's private list and settings.
 - **Host pause switch:** fix its label, or make it stop new accounts too.
-- **Floor plans:** cap paid reads per home and tell people the picture goes to Anthropic.
+- **Floor plans:** settled 2026-12-05. No Anthropic key, to keep the app free; friends trace by hand or send their floor plan to the owner to have it added. If a key is ever added, cap reads per home and tell people the picture goes to Anthropic.
 - **Leftovers:** remove the original app's empty tables and functions.
 - **Not decided:** backups, data retention, speed targets.
 

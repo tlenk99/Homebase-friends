@@ -38,7 +38,7 @@ A shared household app for a couple, or for one person living alone. It runs in 
 - **Lists:** to-dos and repeating chores; groceries with store sections and "usuals".
 - **Bills:** due dates, amounts, autopay, repeating. Pay → Paid, then the bill leaves the list.
 - **Lights:** connect Govee or LIFX (each home pastes its own key), Philips Hue (each home signs in to its own Hue account), or Alexa routine buttons (up to 30 per home). Lights are grouped room by room and refreshed while the Lights tab is open (every 25 s); there are no timed light routines in this copy. There is a 3D view of the home with lamps in place (saved layout up to 30,000 characters). A floor plan picture (up to about 450 KB) can reshape the 3D rooms: if an Anthropic API key is set on the functions, the `lights` function sends the picture to Claude to read the rooms; otherwise the person traces it by hand.
-  - **Needs setup, status unknown:** Hue needs `HUE_CLIENT_ID`/`HUE_CLIENT_SECRET`, and the floor plan reading needs `ANTHROPIC_API_KEY`, on the Supabase functions. Without them, Hue shows "isn't set up" and floor plans fall back to tracing.
+  - **Setup (confirmed by the owner, 2026-12-05):** Hue is set up (`HUE_CLIENT_ID`/`HUE_CLIENT_SECRET` are on the functions). `ANTHROPIC_API_KEY` is deliberately **not** set, to keep the app free, so the app never sends floor plans to Claude: people trace their rooms by hand, or send their floor plan to the host, who has it added to their home.
 - **Us:** notes for each other with likes, check-ins, date night ideas, big days, memories with photos, and a private "Just for you" list only its owner can see.
 - **"Just me" homes:** the Us tab becomes **Me**, for the person's own big days, memories and private list (owner confirmed this is intended, 2026-12-05). Notes, date nights and check-ins are hidden, as are the Today sections Notes, Done this week and Next date night, and invites.
 - **Home & account sheet:** home name, people, "Just me", invite, password reset codes, pet, host tools (host only), feedback, lights shortcut, sign out, leave home. When the last person leaves, the app removes the home's photos and the home is deleted with everything in it. Leaving keeps the person's account; their private list and settings stay in the home they left (**open decision**).
@@ -88,7 +88,7 @@ Every function except `ics` answers `Access-Control-Allow-Origin: *`. Each deplo
 
 ## 7. Outside services
 
-GitHub Pages (hosting), Supabase (auth, Postgres, storage, functions, cron, Vault), Open-Meteo (weather, free non-commercial plan, no key), Apple/Google web push, Govee / LIFX / Philips Hue / Alexa (each home's own account), the Anthropic API (reading the floor plan), Google Fonts.
+GitHub Pages (hosting), Supabase (auth, Postgres, storage, functions, cron, Vault), Open-Meteo (weather, free non-commercial plan, no key), Apple/Google web push, Govee / LIFX / Philips Hue / Alexa (each home's own account), the Anthropic API (reading the floor plan; not in use, since no key is set), Google Fonts.
 
 ## 8. Limits and quotas
 
