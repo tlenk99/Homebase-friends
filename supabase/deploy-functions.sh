@@ -7,15 +7,13 @@ cd "$(dirname "$0")"
 : "${PROJECT_REF:?set PROJECT_REF}"
 API="https://api.supabase.com/v1/projects/$PROJECT_REF"
 AUTH="Authorization: Bearer ${SUPABASE_ACCESS_TOKEN:-placeholder}"
-for fn in "${@:-notify quick ics account}"; do for f in $fn; do
+for fn in "${@:-notify quick ics account lights}"; do for f in $fn; do
   extra=()
   # the Siri function reads speech with brain.ts and the app's own quick add parser
   # (a copy of quickparse.js sits next to it, so the function can also be loaded straight from the repo)
   if [ "$f" = quick ]; then cp ../quickparse.js functions/quick/quickparse.js
                             extra=(-F "file=@functions/quick/brain.ts;filename=brain.ts;type=application/typescript"
                                   -F "file=@functions/quick/quickparse.js;filename=quickparse.js;type=application/javascript"); fi
-  # the lights function keeps its rules in core.ts
-  if [ "$f" = lights ]; then extra=(-F "file=@functions/lights/core.ts;filename=core.ts;type=application/typescript"); fi
   curl -sS --fail-with-body -X POST "$API/functions/deploy?slug=$f" -H "$AUTH" \
     -F "metadata={\"entrypoint_path\":\"index.ts\",\"name\":\"$f\",\"verify_jwt\":false};type=application/json" \
     -F "file=@functions/$f/index.ts;filename=index.ts;type=application/typescript" "${extra[@]}"

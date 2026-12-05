@@ -6,10 +6,13 @@ Status: written 2026-12-05. **There is no approved forward roadmap.** This file 
 
 | Date (commit) | What |
 |---|---|
+| 2026-12-05 (this commit) | Review fixes: the last person can leave a home again; one home can't stop everyone's timed alerts; alerts only go to people in that home; other homes' live deletes are ignored; photos limited to pictures of 5 MB or less; the unused every-minute lights job removed and the run log trimmed; only the very first account can become host; unknown time zones ignored |
+| 28dfe97 | As-built spec, design and roadmap docs; five review agents |
 | 2c7d59a | Function grants tightened after Supabase's security check |
 | 55379b7 | Feedback from Today and Home & account; demo feedback is real |
 | — (artifact) | Host sign-up dashboard (a Claude artifact, not in the repo) |
 | 1fef903 | Link previews for the app and demo links |
+| ce989a7 | The top bar shows your first name |
 | c50787b | Bills: Pay → Paid, then the bill leaves the list |
 | a764c9e, 6104bba, 993da58 | 3D layout editing; floor plan upload reshapes the 3D home |
 | 29d885e | Lights: 3D home view |
@@ -18,7 +21,7 @@ Status: written 2026-12-05. **There is no approved forward roadmap.** This file 
 | 988dab8 | "Just me" homes |
 | 6c3797f, 22e6df4 | Lights for every home: Govee, LIFX, Alexa buttons, Lights tab, Siri |
 | 082791e | First account is the host |
-| baa0452 | Friends copy: start/join a home, setup, per-home pet, forgot password |
+| baa0452 | Friends copy: start/join a home, setup, per-home pet, forgot password. Inherited from the original Homebase in this commit: Today, calendar and work shifts, lists and groceries, bills, Us, alerts, search, themes, Customize Today, the iPhone Calendar feed, Siri, offline copy |
 
 ## Proposed, not approved (raised in conversation)
 
@@ -29,6 +32,19 @@ Status: written 2026-12-05. **There is no approved forward roadmap.** This file 
 | Leaked-password protection | Supabase security check | needs a paid Supabase plan; not pursued |
 | Paid Open-Meteo plan | needed only if the app becomes commercial | not needed today |
 | Two-factor sign-in on the owner's GitHub, Supabase and Gmail; GitHub secret scanning; minimum password length in Supabase | owner's account settings | handed to the owner; status unknown |
+
+## Open decisions from the 2026-12-05 reviews
+
+Raised for the owner; none is approved yet.
+
+- **Host powers:** the host can reset any account's password without the person knowing and sees every email and last sign-in, while the README says each home is private. Partners can also reset each other silently.
+- **Bots at sign-up:** a script could take all 60 accounts. Options: the free Turnstile bot check, or a code to sign up. Also check that Supabase's own sign-up setting is off.
+- **People per home:** 6 today, "partner" in the wording.
+- **Privacy:** a privacy note, "Delete my account", and what happens to a leaver's private list and settings.
+- **Host pause switch:** fix its label, or make it stop new accounts too.
+- **Floor plans:** cap paid reads per home and tell people the picture goes to Anthropic.
+- **Leftovers:** remove the original app's empty tables and functions.
+- **Not decided:** backups, data retention, speed targets.
 
 ## Not on any list
 

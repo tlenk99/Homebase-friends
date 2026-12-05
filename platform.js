@@ -485,6 +485,8 @@ function startRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'household=eq.' + household }, p => {
       const row = (p.new && p.new.path) ? p.new : p.old;
       if (!row || !row.path) return;
+      // Deletes can't be filtered by home on the server, so drop any that belong to another home.
+      if (row.household && row.household !== household) return;
       const c = row.coll || collOf(row.path), e = cache.get(c);
       if (!e) return;
       if (p.eventType === 'DELETE') e.docs.delete(row.path); else e.docs.set(row.path, p.new.data);
@@ -755,6 +757,22 @@ const photos = {
   async remove(path) { await ready; await sb.storage.from('photos').remove([path]); urlCache.delete(path); },
 };
 
+/** Every stored photo in this home (memories), removed in batches. */
+async function removeAllPhotos() {
+  const bucket = sb.storage.from('photos');
+  for (const dir of ['memories', '']) {
+    const prefix = dir ? `${household}/${dir}` : `${household}`;
+    for (let round = 0; round < 50; round++) {
+      const { data, error } = await bucket.list(prefix, { limit: 100 });
+      if (error) throw toErr(error);
+      const files = (data || []).filter(f => f.id).map(f => `${prefix}/${f.name}`);
+      if (!files.length) break;
+      const { error: e2 } = await bucket.remove(files);
+      if (e2) throw toErr(e2);
+    }
+  }
+}
+
 /* ---------- private links for iPhone Calendar and Siri ---------- */
 const links = {
   async get() {
@@ -812,7 +830,11 @@ const home = {
   /** Read (allow omitted) or set whether new people can start homes. */
   hostAllowNew: async allow => { await ready; return rpc('host_settings', { p_allow: allow == null ? null : !!allow }); },
   async leave() {
-    await ready; await rpc('leave_home');
+    await ready;
+    // The last person out takes the home with them: remove its photos first, while they still can.
+    const { data: people } = await sb.from('members').select('user_id').eq('household', household);
+    if ((people || []).length <= 1) await removeAllPhotos();
+    await rpc('leave_home');
     try { localStorage.removeItem(HOME_KEY); localStorage.removeItem(MEMBER_KEY); } catch (e) { /* fine */ }
     await idb.clear(); location.reload();
   },

@@ -215,6 +215,10 @@ begin
   end if;
   delete from public.sent_log where at < now() - interval '30 days';
   delete from public.push_log where at < now() - interval '14 days';
+  -- pg_cron keeps a log line per run forever otherwise
+  begin
+    delete from cron.job_run_details where end_time < now() - interval '2 days';
+  exception when others then null; end;
 end $$;
 
 select cron.unschedule('homebase-tick') where exists (select 1 from cron.job where jobname = 'homebase-tick');
@@ -335,6 +339,9 @@ grant execute on function public.reset_my_tokens() to authenticated;
 -- ---------- full-quality photos ----------
 -- Private bucket; each household can only reach files inside its own folder.
 insert into storage.buckets (id, name, public) values ('photos', 'photos', false) on conflict (id) do nothing;
+-- Pictures only, 5 MB each at most: every home shares the free plan's 1 GB.
+update storage.buckets set file_size_limit = 5242880, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+  where id = 'photos';
 drop policy if exists photos_read on storage.objects;
 create policy photos_read on storage.objects for select to authenticated
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = public.my_household()::text);
@@ -509,8 +516,9 @@ end $$;
 -- Only the job runs it.
 revoke execute on function public.lights_tick() from public, anon, authenticated;
 
+-- Not scheduled in the friends copy: its lights (fl_* tables) are read when the app asks, and the
+-- minute job only served the original single-home lights. Removing it also stops a log line a minute.
 select cron.unschedule('lights-tick') where exists (select 1 from cron.job where jobname = 'lights-tick');
-select cron.schedule('lights-tick', '* * * * *', $$ select public.lights_tick() $$);
 
 -- =====================================================================
 -- ---------- more than one home: friends can start their own ----------
@@ -634,7 +642,9 @@ end $$;
 revoke execute on function public.join_home(text, text) from public, anon;
 grant execute on function public.join_home(text, text) to authenticated;
 
-/** Leave my home. The last person out takes the home and everything in it with them. */
+/** Leave my home. The last person out takes the home and everything in it with them.
+    Photos can't be deleted from SQL (Supabase Storage blocks it and would undo the whole leave),
+    so the app removes the home's photos through Storage just before the last person leaves. */
 create or replace function public.leave_home() returns void
 language plpgsql security definer set search_path = public as $$
 declare h uuid := public.my_household();
@@ -644,7 +654,6 @@ begin
   delete from public.user_tokens where user_id = auth.uid();
   delete from public.members where user_id = auth.uid();
   if not exists (select 1 from public.members where household = h) then
-    delete from storage.objects where bucket_id = 'photos' and (storage.foldername(name))[1] = h::text;
     delete from public.households where id = h;
   end if;
 end $$;
@@ -766,10 +775,13 @@ grant execute on function public.signup_room() to service_role;
 
 -- ---------- the first account is the host ----------
 -- Whoever signs up first (the person who set this Homebase up) gets the host tools.
+-- Only while they are the only account: if the host account were ever deleted, a later
+-- sign-up must not become host. A new host is then set by hand in SQL.
 create or replace function public.first_user_is_host() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not exists (select 1 from public.site_admins) then
+  if not exists (select 1 from public.site_admins)
+     and not exists (select 1 from auth.users where id <> new.id) then
     insert into public.site_admins (user_id) values (new.id) on conflict do nothing;
   end if;
   return new;
@@ -981,3 +993,19 @@ revoke execute on function public.first_user_is_host(), public.fl_forget_home(),
   public.notify_like(), public.on_new_user() from public, anon, authenticated;
 revoke execute on function public.my_tokens(), public.reset_my_tokens(), public.is_site_admin() from public, anon;
 alter function public.jsonb_merge_deep(jsonb, jsonb) set search_path = public;
+
+-- ---------- a home's time zone must be a real one ----------
+-- Timed alerts read it for every home; an unknown name would stop the alert run.
+-- An unknown name is quietly ignored: the home keeps its old zone (or Eastern for a new home).
+create or replace function public.check_household_tz() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if new.tz is null or not exists (select 1 from pg_catalog.pg_timezone_names where name = new.tz) then
+    new.tz := coalesce(case when tg_op = 'UPDATE' then old.tz end, 'America/New_York');
+  end if;
+  return new;
+end $$;
+revoke execute on function public.check_household_tz() from public, anon, authenticated;
+drop trigger if exists household_tz_valid on public.households;
+create trigger household_tz_valid before insert or update of tz on public.households
+  for each row execute function public.check_household_tz();

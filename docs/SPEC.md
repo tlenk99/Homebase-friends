@@ -1,6 +1,6 @@
 # Homebase (friends): specification, as built
 
-Status: written 2026-12-05 from the code on `main` (commit 2c7d59a) and the live database. It describes what the app does today. It is not a plan.
+Status: written 2026-12-05 from the code on `main` (commit 2c7d59a) and the live database; corrected the same day after the five reviews (see ROADMAP.md, "Review fixes"). It describes what the app does today. It is not a plan.
 Where something was never decided, this document says **Not specified** rather than guess. The code is the source of truth wherever the two disagree. A disagreement is itself a finding.
 
 Related: [DESIGN.md](DESIGN.md) (how it's built and why), [ROADMAP.md](ROADMAP.md) (what's shipped and what's only been proposed).
@@ -12,19 +12,20 @@ A shared household app for a couple, or for one person living alone. It runs in 
 | Role | Who | What they can do |
 |---|---|---|
 | Visitor | Anyone with the link, not signed in | See the welcome screen; make an account; use the demo (`?demo`, `/project-demo/`), which keeps everything in the browser; send feedback from the demo |
-| Member | A signed-in account that belongs to a home | Read and change everything in their own home only; invite one partner; make a reset code for their partner; leave the home |
-| Host | The first account ever made (`site_admins`) | Everything a member can, plus: see every home; pause new homes; make a password reset code for any account; read feedback; the sign-up dashboard |
+| Member | A signed-in account that belongs to a home | Read and change everything in their own home only; invite someone to join; make a reset code for anyone in their home; leave the home |
+| Host | The first account ever made (`site_admins`) | Everything a member can, plus: see every home; pause new homes; make a password reset code for any account in any home; see every account's email, home name and last sign-in, and all feedback (sign-up dashboard) |
 
-- **People per home:** the invite button shows while a home has fewer than 6 people (`index.html`). The database doesn't enforce a maximum. **Not specified:** the intended limit (the app is described as "for two").
+- **People per home:** at most 6. `join_home` refuses a 7th ("That home is full") and the invite button shows while a home has fewer than 6. **Open decision:** whether 6 is intended, since the wording everywhere is "partner".
+- **Host is fixed:** only the very first account becomes host. If the host account were ever deleted, nobody becomes host automatically; one is set by hand in SQL.
 - **One home per account:** `create_home` and `join_home` refuse an account that's already in a home.
 
 ## 2. Getting started
 
 1. **Add to Home Screen** (iPhone: Safari → ••• → Share → Add to Home Screen). This is required for alerts on iPhone. The Home Screen app does not share its sign-in with Safari.
-2. **Make an account:** first name, email, password of at least 8 characters (checked in the app only). The `account` function creates a confirmed account directly, with no confirmation email. The total is capped by `site_settings.max_accounts` (60).
-3. **Start a home:** first name; "Me and a partner" or "Just me"; home name (≤60 chars); city for weather (optional, looked up with Open-Meteo); pet yes/no, name (≤40) and kind (dog/cat/other). Refused when `allow_new_homes` is off or `max_homes` (25) is reached.
+2. **Make an account:** first name, email, password of at least 8 characters (checked in the app and again by the `account` function). The `account` function creates a confirmed account directly, with no confirmation email. The total is capped by `site_settings.max_accounts` (60).
+3. **Start a home:** first name; "Me and a partner" or "Just me"; home name (≤60 chars); city for weather (optional, looked up with Open-Meteo); pet yes/no, name (≤40) and kind (dog/cat/other). Refused when `allow_new_homes` is off or `max_homes` (25) is reached. The host switch for `allow_new_homes` is labelled "stop new sign-ups", but it only stops new homes; new accounts can still be made up to 60. **Open decision.**
 4. **Invite:** a 6-character code (shown as `XXX-XXX`). It works once, lasts 7 days, and making a new one cancels the old one. It can be sent as a text or an invite link (`?join=CODE`).
-5. **Join:** the partner makes an account, then "Join my partner with a code". Join attempts are recorded per account in `join_attempts` (see the code for the exact limit). A "Just me" home can't be joined (`solo_no_join` trigger).
+5. **Join:** the partner makes an account, then "Join my partner with a code". Each account gets 10 tries an hour (`join_attempts`, cleared after a successful join). A "Just me" home can't be joined (`solo_no_join` trigger).
 6. **Alerts:** bell → Turn on alerts → Allow (web push, VAPID).
 
 **Forgot password:** a partner (or the host, for anyone) makes a 6-digit reset code. It lasts 15 minutes and allows 5 tries. The `account` function checks it with `check_reset_code` and sets the new password. No email is ever sent.
@@ -36,37 +37,42 @@ A shared household app for a couple, or for one person living alone. It runs in 
 - **Calendar:** month and list views; events, work shifts (repeating, with an end date), date nights.
 - **Lists:** to-dos and repeating chores; groceries with store sections and "usuals".
 - **Bills:** due dates, amounts, autopay, repeating. Pay → Paid, then the bill leaves the list.
-- **Lights:** connect Govee or LIFX (each home pastes its own key), Philips Hue (each home signs in to its own Hue account), or Alexa routine buttons. Lights are grouped room by room. There is a 3D view of the home with lamps in place. A floor plan picture can reshape the 3D rooms: the `lights` function sends it to Claude to read the rooms, with a hand-traced fallback.
-- **Us:** notes for each other with likes, check-ins, date night ideas, memories with photos. Hidden in "Just me" homes.
-- **Home & account sheet:** home name, people, "Just me", invite, partner's password reset, pet, host tools (host only), feedback, lights shortcut, sign out, leave home. When the last person leaves, the home is deleted.
-- **Search, themes (5 colors), the number badge on the app icon, the weather sheet, the iPhone Calendar feed and Siri setup.**
+- **Lights:** connect Govee or LIFX (each home pastes its own key), Philips Hue (each home signs in to its own Hue account), or Alexa routine buttons (up to 30 per home). Lights are grouped room by room and refreshed while the Lights tab is open (every 25 s); there are no timed light routines in this copy. There is a 3D view of the home with lamps in place (saved layout up to 30,000 characters). A floor plan picture (up to about 450 KB) can reshape the 3D rooms: if an Anthropic API key is set on the functions, the `lights` function sends the picture to Claude to read the rooms; otherwise the person traces it by hand.
+  - **Needs setup, status unknown:** Hue needs `HUE_CLIENT_ID`/`HUE_CLIENT_SECRET`, and the floor plan reading needs `ANTHROPIC_API_KEY`, on the Supabase functions. Without them, Hue shows "isn't set up" and floor plans fall back to tracing.
+- **Us:** notes for each other with likes, check-ins, date night ideas, big days, memories with photos, and a private "Just for you" list only its owner can see.
+- **"Just me" homes:** the Us tab becomes **Me**, for the person's own big days, memories and private list (owner confirmed this is intended, 2026-12-05). Notes, date nights and check-ins are hidden, as are the Today sections Notes, Done this week and Next date night, and invites.
+- **Home & account sheet:** home name, people, "Just me", invite, password reset codes, pet, host tools (host only), feedback, lights shortcut, sign out, leave home. When the last person leaves, the app removes the home's photos and the home is deleted with everything in it. Leaving keeps the person's account; their private list and settings stay in the home they left (**open decision**).
+- **Search, 11 color themes, the number badge on the app icon, the weather sheet, the iPhone Calendar feed and Siri setup.**
 - **iPhone Calendar feed:** a private `webcal://…/functions/v1/ics?t=<token>` link per person.
 - **Siri ("Update Homebase"):** a Shortcut calls `quick?t=<token>&do=say&text=…`. Each person has their own token, which can be reset.
-- **Feedback:** an idea, problem, "love it" or other note, 1–2000 characters. Signed-in sends are limited to 20 a day per person; the demo to 30 an hour across the whole site.
+- **Feedback:** an idea, problem, "love it" or other note, 2–2000 characters. Signed-in sends are limited to 20 a day per person; the demo to 30 an hour across the whole site.
 - **Demo:** the same app over a fake data layer (`demo.js`). Nothing is saved, except feedback, which is real.
+- **Built but switched off:** AI quick add, date ideas and "Import a schedule" (`config.js` `aiEnabled: false`). Switching them on needs a `claude` function that isn't in the repo or deployed.
 
 ## 4. Alerts
 
-- **Instant:** the database triggers `docs_notify` (new notes, tasks, events) and `docs_like` (a like) call the `notify` function.
-- **Timed:** `pg_cron` runs `notify_tick()` every 15 minutes: the morning summary, pet reminders (dogs get walk reminders), bills due tomorrow, date night and big-day heads-ups, autopay. Each person sets their own times and switches (`docs` path `alertprefs/<user>`). `sent_log` stops repeats.
-- **Push log:** `push_log` keeps each push and the push service's answer for 14 days, according to the code comment.
-- **Lights:** `pg_cron` runs `lights_tick()` every minute (light routines).
+- **Instant:** the database triggers `docs_notify` (new notes, tasks, events) and `docs_like` (a like) call the `notify` function. Alerts only go to people who live in that home.
+- **Timed:** `pg_cron` runs `notify_tick()` every 15 minutes: the morning summary, pet reminders (dogs get walk reminders), bills due tomorrow, date night and big-day heads-ups, autopay. Each person sets their own times and switches (`docs` path `alertprefs/<user>`). `sent_log` stops repeats. Each home is handled on its own, so a problem in one home doesn't stop the others.
+- **Clean-up** (in the same 15-minute job): `sent_log` after 30 days, `push_log` (each push and the push service's answer) after 14 days, pg_cron's own run log after 2 days.
+- The original app's every-minute `lights-tick` job is not scheduled in this copy (removed 2026-12-05).
 
 ## 5. Data (summary; see `supabase/schema.sql`)
 
-- **App data:** one table, `docs`, with key (household, path). `coll` is the first path segment. `data` is JSON. Collections in use: events, tasks, bills, notes, mallie (pet log, by date), activity, members, memories, alertprefs, uiprefs, grocerystats, petprofile, checkins and others. **Not specified:** a schema for each collection's JSON. The shapes live only in `index.html`.
+- **App data:** one table, `docs`, with key (household, path). `coll` is everything before the last path segment (so private notes are `data/users/<id>`). `data` is JSON. Collections in use: events, tasks, bills, notes, mallie (pet log, by date), activity, members, memories, alertprefs, uiprefs, grocerystats, petprofile, checkins and others. **Not specified:** a schema for each collection's JSON. The shapes live only in `index.html`.
 - **Relational tables:**
   - homes and people: households, members, invites (legacy), join_codes, join_attempts, reset_codes
   - site: site_admins, site_settings
   - alerts: push_subs, sent_log, push_log, held_alerts
   - private links: user_tokens
-  - lights: lights, light_home, light_routines, light_links, light_events, light_usage, fl_lights, fl_buttons, fl_sync (layout, plan_image)
+  - lights: fl_lights, fl_buttons, fl_sync (layout, plan_image)
+  - unused leftovers from the original app, all empty: lights, light_home, light_routines, light_links, light_events, light_usage, invites, legacy_ids (**open decision:** remove)
   - other: feedback, legacy_ids
 - **Writes** to `docs` go through `doc_set` / `doc_update` (a deep merge) / `doc_delete`. RLS policy `docs_all` uses `can_touch(household, path)`.
-- **Photos:** private storage bucket `photos/<household>/…`, with policies keyed to `my_household()`.
+- **Home details** on `households`: name, "Just me" (`solo`), pet (yes/no, name, kind), city and its coordinates, time zone (an unknown time zone is ignored and the old one kept).
+- **Photos:** private storage bucket `photos/<household>/memories/…`, with policies keyed to `my_household()`. Pictures only (JPEG, PNG, WebP), 5 MB each at most. A small preview of each memory photo is also kept in its `docs` row.
 - **Secrets:** stored in Supabase Vault (the VAPID keys, the cron secret, light keys as `light:<household>:<kind>`, the Hue sign-in). They're read only by `service_role` functions. Deleting a home removes its light secrets (`fl_forget_home` trigger).
-- **Live updates:** `docs` and `members` are in the `supabase_realtime` publication.
-- **Size today:** one home, 18 rows in `docs` (2026-12-05).
+- **Live updates:** `docs` and `members` are in the `supabase_realtime` publication (the four unused original light tables are too). The app ignores any change that belongs to another home.
+- **Size on 2026-12-05:** 4 homes (3 of them "Just me"), 4 accounts, 18 rows in `docs`, no photos, no lights connected, no phones with alerts on.
 
 ## 6. Server functions (Supabase Edge Functions)
 
@@ -78,7 +84,7 @@ A shared household app for a couple, or for one person living alone. It runs in 
 | `ics` | the iPhone Calendar subscription (GET) | per-person `cal` token in the URL |
 | `lights` | the app (signed in), Hue's sign-in callback (GET), `quick` | user JWT; Hue `state`; cron secret |
 
-Every function answers `Access-Control-Allow-Origin: *`.
+Every function except `ics` answers `Access-Control-Allow-Origin: *`. Each deployed function is a one-line import of its file from GitHub at a fixed commit.
 
 ## 7. Outside services
 
@@ -93,8 +99,12 @@ GitHub Pages (hosting), Supabase (auth, Postgres, storage, functions, cron, Vaul
 | New homes | on/off switch | `site_settings.allow_new_homes` |
 | Join code | single use, 7 days | `join_codes` |
 | Reset code | 15 min, 5 tries | `reset_codes` |
+| Join attempts | 10 per account per hour | `join_attempts` |
+| People per home | 6 | `join_home` |
 | Feedback | 20/day per person; 30/hour from the demo | `send_feedback` |
-| Light API use | counted in `light_usage` | see `lights` function |
+| Photos | 5 MB each; JPEG, PNG or WebP | `photos` bucket |
+| Alexa buttons | 30 per home | `lights` function |
+| Light API use | not counted in this copy | — |
 | Supabase plan | Free | — |
 
 ## 9. Non-functional requirements
@@ -110,3 +120,4 @@ GitHub Pages (hosting), Supabase (auth, Postgres, storage, functions, cron, Vaul
 - account deletion by the user (leaving a home doesn't delete the account)
 - email verification
 - logging and monitoring
+- protection against bots filling the 60-account cap (a bot check was offered, not decided)

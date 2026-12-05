@@ -201,6 +201,7 @@ window.supabase = { createClient: () => {
     storage: { from: () => ({
       upload: async (path, blob) => { blobs.set(path, URL.createObjectURL(blob)); return { error: null }; },
       createSignedUrl: async path => ({ data: { signedUrl: blobs.get(path) || '' }, error: null }),
+      list: async () => ({ data: [], error: null }),
       remove: async paths => { (paths || []).forEach(p => blobs.delete(p)); return { error: null }; },
     }) },
     functions: { invoke: async (name, o) => name === 'lights' ? lights((o && o.body) || {}) : ({ data: { error: 'Not available in the demo.' }, error: null }) },
