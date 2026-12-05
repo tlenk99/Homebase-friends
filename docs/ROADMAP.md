@@ -23,6 +23,12 @@ Status: written 2026-12-05. **There is no approved forward roadmap.** This file 
 | 082791e | First account is the host |
 | baa0452 | Friends copy: start/join a home, setup, per-home pet, forgot password. Inherited from the original Homebase in this commit: Today, calendar and work shifts, lists and groceries, bills, Us, alerts, search, themes, Customize Today, the iPhone Calendar feed, Siri, offline copy |
 
+## Planned for a future update (approved by the owner)
+
+| Idea | Added | Notes |
+|---|---|---|
+| **Weekly calendar view** | 2026-12-05 | A Week view in Calendar, beside today's month and list views, with a Day / Week / Month switch at the top. Seven day columns (Sunday to Saturday) with the dates above them and today highlighted. Hours run down the left side, and each event is a colored block placed at its time and as tall as it lasts, so long work shifts read at a glance. Short titles sit inside the blocks. A line marks the current time, arrows move a week back or forward, and tapping a day opens that day's timeline. Based on a screenshot the owner shared of another calendar's week view; the layout idea only, not its look or name. **Not specified yet:** the colors for each kind of event (work shift, date night, kids' activities, chores), how overlapping events share a column, whether all-day items get a row at the top, and whether Week becomes the default. |
+
 ## Proposed, not approved (raised in conversation)
 
 | Idea | Raised because | Status |
