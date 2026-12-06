@@ -6,7 +6,7 @@ Status: written 2026-12-05. Every item has a date: when it shipped (from git), o
 
 | Shipped | Commit | What |
 |---|---|---|
-| 2026-12-06 | (next) | **Find in my Gmail removed from both apps** (owner's call: it didn't work as intended, and in Google's test mode every Gmail address has to be added by hand). The code is gone; subscriptions keep the quick-pick list, mark-a-bill and the phone tip. Own app: commit f1a9d80. |
+| 2026-12-06 | cd4974e | **Find in my Gmail removed from both apps** (owner's call: it didn't work as intended, and in Google's test mode every Gmail address has to be added by hand). The code is gone; subscriptions keep the quick-pick list, mark-a-bill and the phone tip. Own app: commit f1a9d80. |
 | 2026-12-06 | 36ec82c | **Find in my Gmail removed from the friends app** (owner's call): in Google's test mode each friend's Gmail would have to be added by hand. It stays in the owner's own app. The code is kept but hidden (no `googleClientId` in `config.js`). |
 | 2026-12-06 | abc648f | **Find in my Gmail (both apps, optional).** In Add subscriptions: signs in with Google (read-only Gmail), reads receipt emails from the last year on the phone, lists likely subscriptions to tick, and lets go of the access at once; nothing from email is stored. Google's test mode: only Gmail addresses the owner adds as test users can connect (up to 100), and Google shows an "unverified app" screen. Client ID in `config.js`. Own app: commit 69b5744. |
 | 2026-12-06 | c3138f4 | Import a work schedule keeps each shift's name (Barista, Close) again, with a box to fix it before adding (both apps) |
