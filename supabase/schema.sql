@@ -1015,7 +1015,7 @@ create trigger household_tz_valid before insert or update of tz on public.househ
 alter table public.households add column if not exists features text[] not null default '{}';
 alter table public.households drop constraint if exists households_features_ok;
 alter table public.households add constraint households_features_ok
-  check (features <@ array['lists', 'groceries', 'bills', 'lights']::text[]);
+  check (features <@ array['lists', 'groceries', 'bills', 'lights', 'habits']::text[]);
 grant update (features) on public.households to authenticated;
 
 -- ---------- more pets (added 2026-12-06) ----------

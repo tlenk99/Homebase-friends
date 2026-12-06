@@ -78,6 +78,11 @@ put('ideas/i3', { title: 'Pottery class', cost: '$$$', notes: 'Saturdays at 2', 
 put(`checkins/${thisWeek}_${PARTNER}`, { week: thisWeek, by: PARTNER, plate: 'Three long shifts in a row', need: 'Could you handle dinner Wednesday?', thanks: 'Thanks for walking Biscuit every morning', at: ago(20) });
 put(`data/users/${ME}/p1`, { kind: 'gift', text: 'Jordan wants the green running jacket (size M)', at: ago(100) });
 put(`data/users/${ME}/p2`, { kind: 'mentioned', text: 'Mentioned wanting to see the lights downtown', at: ago(60) });
+// habits and mood (private to Alex)
+{ let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const hab = (id, name, goal, p) => { const done = []; for (let k = 180; k >= 0; k--) if (k > 0 ? rnd() < p : id !== 'h3') done.push(day(-k)); put(`data/users/${ME}/me/habits/${id}`, { name, goal, done, sort: Number(id.slice(1)), created: ago(60 * 24 * 190) }); };
+  hab('h1', 'Gym', 4, 0.55); hab('h2', 'Read 20 minutes', 7, 0.8); hab('h3', 'Stretch', 7, 0.6);
+  for (let k = 1; k < 8; k++) put(`data/users/${ME}/me/mood/${day(-k)}`, { m: 2 + (k % 4), date: day(-k), at: ago(60 * 24 * k) }); }
 [['task', 'Vacuumed the living room', ME, 30], ['task', 'Did the laundry', PARTNER, 28], ['task', 'Took out recycling', ME, 20], ['pet', 'Walked Biscuit', PARTNER, 3], ['task', 'Cleaned the kitchen', PARTNER, 12], ['task', 'Mowed the lawn', ME, 8]]
   .forEach(([kind, title, by, h], i) => put('activity/a' + i, { by, kind, title, at: ago(h), week: thisWeek }));
 put('members/' + ME, { joinedAt: ago(2000) }); put('members/' + PARTNER, { joinedAt: ago(2000) });

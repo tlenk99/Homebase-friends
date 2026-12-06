@@ -298,13 +298,13 @@ function showNoHome() {
 
     // "What do you want Homebase for?": only the picks show up; the rest can be turned on later in Home & account.
     const pick = (hh, pet, next) => {
-      const ICON = { cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', list: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>',
+      const ICON = { check: '<path d="M5 12l4 4 10-10"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', list: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/>',
         cart: '<circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11h10.2L20 8H6.2"/>', bill: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
         paw: '<circle cx="5.5" cy="10.5" r="2"/><circle cx="9.5" cy="5.5" r="2"/><circle cx="14.5" cy="5.5" r="2"/><circle cx="18.5" cy="10.5" r="2"/><path d="M12 12c-3 0-6 3.6-6 6.2a2.4 2.4 0 0 0 3.4 2.2c1.7-.7 3.5-.7 5.2 0a2.4 2.4 0 0 0 3.4-2.2C18 15.6 15 12 12 12z"/>',
         bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>' };
       const OPTS = [['calendar', 'Calendar', 'Events and work shifts', 'cal'], ['lists', 'To-do and chores', 'Repeating jobs', 'list'], ['groceries', 'Groceries', 'Learns your usuals', 'cart'],
-        ['bills', 'Bills', 'Due dates, autopay', 'bill'], ['pet', 'Pet', 'Walks and feedings', 'paw'], ['lights', 'Lights', 'Govee, LIFX, Hue, Alexa', 'bulb']];
-      const on = new Set(['calendar', 'lists', 'groceries', 'bills', 'lights']); if (pet) on.add('pet');
+        ['bills', 'Bills', 'Due dates, autopay', 'bill'], ['pet', 'Pet', 'Walks and feedings', 'paw'], ['lights', 'Lights', 'Govee, LIFX, Hue, Alexa', 'bulb'], ['habits', 'Habits and mood', 'Private to each of you', 'check']];
+      const on = new Set(['calendar', 'lists', 'groceries', 'bills', 'lights', 'habits']); if (pet) on.add('pet');
       const grid = el('div', { class: 'pick-grid' }), err = el('p', { class: 'auth-err', role: 'alert' });
       const btn = el('button', { class: 'btn primary big', type: 'button' });
       const paint = () => {
@@ -319,7 +319,7 @@ function showNoHome() {
       };
       btn.addEventListener('click', async () => {
         btn.disabled = true; err.textContent = '';
-        const features = ['lists', 'groceries', 'bills', 'lights'].filter(k => !on.has(k));
+        const features = ['lists', 'groceries', 'bills', 'lights', 'habits'].filter(k => !on.has(k));
         try {
           const r = await sb.from('households').update(pet && !on.has('pet') ? { features, has_pet: false } : { features }).eq('id', hh);
           if (r.error) throw r.error;
