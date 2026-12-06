@@ -51,7 +51,10 @@ put('bills/b1', { name: 'Rent', amount: 1450, due: day(9), anchor: day(9), repea
 put('bills/b2', { name: 'Electric', amount: 112.4, due: day(5), anchor: day(5), repeat: 'monthly', autopay: false, who: PARTNER, history: [] });
 put('bills/b3', { name: 'Car payment', amount: 285, due: day(-1), anchor: day(-1), repeat: 'monthly', autopay: false, who: PARTNER, history: [] });
 put('bills/b4', { name: 'Internet', amount: 70, due: day(12), anchor: day(12), repeat: 'monthly', autopay: true, who: ME, history: [{ due: day(-18), paidOn: day(-18), by: 'autopay', amount: 70 }] });
-put('bills/b5', { name: 'Streaming', amount: 15.49, due: day(17), anchor: day(17), repeat: 'monthly', autopay: true, who: ME, history: [] });
+put('bills/b5', { name: 'Netflix', amount: 19.99, due: day(8), anchor: day(8), repeat: 'monthly', autopay: true, who: ME, sub: true, history: [] });
+put('bills/b7', { name: 'Spotify', amount: 12.99, due: day(12), anchor: day(12), repeat: 'monthly', autopay: true, who: 'both', sub: true, history: [] });
+put('bills/b8', { name: 'Gym', amount: 30, due: day(2), anchor: day(2), repeat: 'monthly', autopay: false, who: PARTNER, sub: true, history: [] });
+put('bills/b9', { name: 'StreamMax', amount: 9.99, due: day(5), anchor: day(5), repeat: 'monthly', autopay: true, who: ME, sub: true, trialEnd: day(4), history: [] });
 put('bills/b6', { name: 'Car insurance', amount: 640, due: day(40), anchor: day(40), repeat: 'quarterly', autopay: false, who: 'both', history: [] });
 // calendar
 put('events/e1', { title: 'Dentist', kind: 'event', date: day(2), time: '10:30', end: '11:30', repeat: 'none', who: ME });
