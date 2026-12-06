@@ -37,7 +37,7 @@ A shared household app for a couple, or for one person living alone. It runs in 
 - **Calendar:** month and list views; events, work shifts (repeating, with an end date), date nights.
 - **Lists:** to-dos and repeating chores; groceries with store sections and "usuals".
 - **Bills:** due dates, amounts, autopay, repeating. Pay → Paid, then the bill leaves the list.
-- **Lights:** connect Govee or LIFX (each home pastes its own key), Philips Hue (each home signs in to its own Hue account), or Alexa routine buttons (up to 30 per home). Lights are grouped room by room and refreshed while the Lights tab is open (every 25 s); there are no timed light routines in this copy. There is a 3D view of the home with lamps in place (saved layout up to 30,000 characters). A floor plan picture (up to about 450 KB) can reshape the 3D rooms: if an Anthropic API key is set on the functions, the `lights` function sends the picture to Claude to read the rooms; otherwise the person traces it by hand.
+- **Lights:** connect Govee or LIFX (each home pastes its own key), Philips Hue (each home signs in to its own Hue account), or Alexa routine buttons (up to 30 per home). Lights are grouped room by room and refreshed while the Lights tab is open (every 25 s). **Routines** (up to 24 per home, `fl_routines`) sit as tiles at the top of the Lights tab: "Set my lights" saves how the chosen lights look when saved (on or off, brightness, color) across Govee, LIFX and Hue; "Start an Alexa routine" opens a trigger link kept in the vault. Anyone in the home can make, change and run them. An optional timer (1 to 720 minutes) turns the lights off later; if the lights stop matching the routine for two readings in a row, the timer stops instead. Siri runs a routine by its name, or turns it off ("turn off Nightlights"). There is a 3D view of the home with lamps in place (saved layout up to 30,000 characters). A floor plan picture (up to about 450 KB) can reshape the 3D rooms: if an Anthropic API key is set on the functions, the `lights` function sends the picture to Claude to read the rooms; otherwise the person traces it by hand.
   - **Setup (confirmed by the owner, 2026-12-05):** Hue is set up (`HUE_CLIENT_ID`/`HUE_CLIENT_SECRET` are on the functions). `ANTHROPIC_API_KEY` is deliberately **not** set, to keep the app free, so the app never sends floor plans to Claude: people trace their rooms by hand, or send their floor plan to the host, who has it added to their home.
 - **Us:** notes for each other with likes, check-ins, date night ideas, big days, memories with photos, and a private "Just for you" list only its owner can see.
 - **"Just me" homes:** the Us tab becomes **Me**, for the person's own big days, memories and private list (owner confirmed this is intended, 2026-12-05). Notes, date nights and check-ins are hidden, as are the Today sections Notes, Done this week and Next date night, and invites.
@@ -55,7 +55,7 @@ A shared household app for a couple, or for one person living alone. It runs in 
 - **Instant:** the database triggers `docs_notify` (new notes, tasks, events) and `docs_like` (a like) call the `notify` function. Alerts only go to people who live in that home.
 - **Timed:** `pg_cron` runs `notify_tick()` every 15 minutes: the morning summary, pet reminders (dogs get walk reminders), bills due tomorrow, date night and big-day heads-ups, autopay. Each person sets their own times and switches (`docs` path `alertprefs/<user>`). `sent_log` stops repeats. Each home is handled on its own, so a problem in one home doesn't stop the others.
 - **Clean-up** (in the same 15-minute job): `sent_log` after 30 days, `push_log` (each push and the push service's answer) after 14 days, pg_cron's own run log after 2 days.
-- The original app's every-minute `lights-tick` job is not scheduled in this copy (removed 2026-12-05).
+- `fl-lights-tick` runs every minute (added back 2026-12-06): a database function that returns at once unless some home has a routine timer running, and only then calls the `lights` function (`{type:"tick"}`, with the cron secret).
 
 ## 5. Data (summary; see `supabase/schema.sql`)
 
@@ -65,7 +65,7 @@ A shared household app for a couple, or for one person living alone. It runs in 
   - site: site_admins, site_settings
   - alerts: push_subs, sent_log, push_log, held_alerts
   - private links: user_tokens
-  - lights: fl_lights, fl_buttons, fl_sync (layout, plan_image)
+  - lights: fl_lights, fl_buttons, fl_routines, fl_sync (layout, plan_image)
   - unused leftovers from the original app, all empty: lights, light_home, light_routines, light_links, light_events, light_usage, invites, legacy_ids (**open decision:** remove)
   - other: feedback, legacy_ids
 - **Writes** to `docs` go through `doc_set` / `doc_update` (a deep merge) / `doc_delete`. RLS policy `docs_all` uses `can_touch(household, path)`.
@@ -105,6 +105,7 @@ GitHub Pages (hosting), Supabase (auth, Postgres, storage, functions, cron, Vaul
 | Feedback | 20/day per person; 30/hour from the demo | `send_feedback` |
 | Photos | 5 MB each; JPEG, PNG or WebP | `photos` bucket |
 | Alexa buttons | 30 per home | `lights` function |
+| Light routines | 24 per home | `lights` function |
 | Light API use | not counted in this copy | — |
 | Supabase plan | Free | — |
 

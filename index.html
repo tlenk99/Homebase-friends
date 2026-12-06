@@ -307,7 +307,7 @@ button{cursor:pointer}
 .quick{display:flex;gap:8px;margin-top:14px}
 .quick input{flex:1;min-width:0}
 .quick-note{font-size:12px;color:var(--muted);margin:6px 2px 0}
-input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=time],select,textarea{
+input[type=text],input[type=url],input[type=email],input[type=password],input[type=number],input[type=date],input[type=time],select,textarea{
   width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px;appearance:none;-webkit-appearance:none}
 select{background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
 textarea{resize:vertical;min-height:72px}
@@ -2745,12 +2745,12 @@ function openRoutine(r,start){
     if(does==='lights'){
       if(!lights.length){ panel.replaceChildren(h('p',{class:'hint',style:'margin:0',text:'Connect your lights first (Add lights, below the rooms), or start an Alexa routine instead.'})); return; }
       paintLights();
-      panel.replaceChildren(
+      panel.replaceChildren(...[
         h('p',{class:'hint',style:'margin:0',text:r&&r.action==='lights'&&!recap?'Each light keeps how it was saved. Tick a light to add it, untick to leave it as is.':'Set your lights the way you want first. This saves how they look right now. Untick a light to leave it as it is.'}),
         lightsBox,
         r&&r.action==='lights'?h('label',{class:'hint',style:'display:flex;gap:8px;align-items:center;margin:0'},(()=>{ const c=h('input',{type:'checkbox'}); c.checked=recap; c.onchange=()=>{ recap=c.checked; paintPanel(); }; return c; })(),'Save how they look right now instead'):null,
         h('div',{class:'field'},h('span',{class:'field-label',text:'Turn them off after'}),chips,other,
-          h('span',{class:'hint',text:'If someone changes these lights before then, the timer stops so it won\'t switch them off on you.'})));
+          h('span',{class:'hint',text:'If someone changes these lights before then, the timer stops so it won\'t switch them off on you.'}))].filter(Boolean));
     } else {
       panel.replaceChildren(h('ol',{class:'steps'},LIGHT_STEPS.alexa.map(x=>h('li',{text:x}))),
         h('label',{class:'field',for:'rt-url'},h('span',{class:'field-label',text:'Trigger link'}),url));
