@@ -1,12 +1,13 @@
 /* Homebase service worker: shows push alerts, opens the app when one is tapped,
    and keeps a copy of the app's files so it opens with no signal. */
 // Named hbf-… so it never touches the other Homebase on this same github.io address.
-const CACHE = 'hbf-app-v20';
+const CACHE = 'hbf-app-v21';
 const SHELL = ['./', './index.html', './platform.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/apple-touch-icon.png', './vendor/supabase.js', './quickparse.js', './schedread.js'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's own 10-minute copy, so a new version saves the new files
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).catch(() => {}).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('hbf-') && k !== CACHE) await caches.delete(k);
@@ -22,7 +23,11 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || !CACHEABLE(u) || req.headers.has('range') || /\.mp4$/i.test(u.pathname)) return;
   e.respondWith((async () => {
     try {
-      const res = await fetch(req);
+      // Our own files are checked with the server every time (GitHub Pages lets the browser keep a copy
+      // for 10 minutes, which made updates take that long to show up). Unchanged files cost almost nothing.
+      let res = await (u.origin === self.location.origin ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req));
+      // a page that came through a redirect can't be handed back as-is (Safari refuses it), so copy it
+      if (res.redirected) res = new Response(await res.blob(), { status: res.status, statusText: res.statusText, headers: res.headers });
       if (res && (res.ok || res.type === 'opaque')) { const c = await caches.open(CACHE); c.put(req, res.clone()); }
       return res;
     } catch (err) {
