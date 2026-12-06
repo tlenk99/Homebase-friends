@@ -153,11 +153,13 @@ function maybeShowInstall() {
   const notSafari = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(navigator.userAgent);
   const share = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('class', 'share'); sv.setAttribute('aria-hidden', 'true');
     sv.innerHTML = '<path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'; return sv; };
+  const menu = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('class', 'menu'); sv.setAttribute('aria-hidden', 'true');
+    sv.innerHTML = '<path d="M5 7h14M5 12h14M5 17h9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'; return sv; };
   const close = () => { try { localStorage.setItem(NS + 'a2hs-skip', '1'); } catch (e) { /* fine */ } wrap.remove(); arrow.remove(); };
   const step = (n, ...kids) => el('li', null, el('span', { class: 'n', text: String(n) }), el('span', null, ...kids));
   const steps = notSafari
     ? [step(1, 'Copy this page\'s address and open it in ', el('b', { text: 'Safari' })), step(2, 'Tap ', el('b', { text: 'Share' }), ' ', share(), ', then ', el('b', { text: 'Add to Home Screen' })), step(3, 'Tap ', el('b', { text: 'Add' }), ', then open Homebase from your Home Screen')]
-    : [step(1, 'Tap ', el('b', { text: '\u2022\u2022\u2022' }), ' at the bottom of Safari, then ', el('b', { text: 'Share' }), ' ', share(), ' (older iPhones: just tap Share)'), step(2, 'Scroll down, tap ', el('b', { text: 'Add to Home Screen' })), step(3, 'Tap ', el('b', { text: 'Add' }), ', then open Homebase from your Home Screen')];
+    : [step(1, 'Tap ', menu(), ' (three lines) or ', el('b', { text: '\u2022\u2022\u2022' }), ' in Safari\u2019s address bar, then ', el('b', { text: 'Share' }), ' ', share(), ' (older iPhones: just tap Share)'), step(2, 'Scroll down, tap ', el('b', { text: 'Add to Home Screen' })), step(3, 'Tap ', el('b', { text: 'Add' }), ', then open Homebase from your Home Screen')];
   const wrap = el('div', { class: 'a2hs', id: 'a2hs', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'a2hs-t' },
     el('div', { class: 'a2hs-card' },
       el('h2', { id: 'a2hs-t', text: 'First, put Homebase on your Home Screen' }),
