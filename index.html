@@ -329,6 +329,29 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .toolbar .seg{flex:1;min-width:220px}
 
+/* get started checklist and tips */
+.gs{border:2px solid var(--accent);border-radius:20px;background:var(--surface);padding:14px 16px;margin-bottom:18px}
+.gs-top{display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.gs-ring{width:58px;height:58px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:15px;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--line) 0)}
+.gs-ring span{width:46px;height:46px;border-radius:50%;background:var(--surface);display:grid;place-items:center}
+.gs-top b{display:block;font-family:var(--font-display);font-size:20px}
+.gs-top small{color:var(--muted);font-size:14px}
+.gs-step{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+.gs-step:last-child{border-bottom:0}
+.gs-ck{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center}
+.gs-ck svg{width:15px;height:15px}
+.gs-step.done .gs-ck{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.gs-step.done b{text-decoration:line-through;color:var(--muted)}
+.gs-step b{display:block;font-size:16px}.gs-step small{color:var(--muted);font-size:14px}
+.gs-step .go{margin-left:auto;color:var(--accent);font-weight:600;font-size:14px;white-space:nowrap}
+.gs-tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--warn-soft);color:var(--warn);margin-bottom:2px}
+.gs-done{border-radius:20px;background:var(--accent);color:var(--accent-ink);padding:18px;margin-bottom:12px}
+.gs-done b{display:block;font-family:var(--font-display);font-size:22px}
+.tip{position:fixed;z-index:30;right:16px;left:16px;max-width:380px;margin-left:auto;bottom:calc(150px + env(safe-area-inset-bottom,0px));background:var(--surface);color:var(--ink);border-radius:18px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.28);display:flex;flex-direction:column;gap:8px}
+.tip::after{content:"";position:absolute;right:34px;bottom:-9px;width:18px;height:18px;background:inherit;transform:rotate(45deg)}
+.tip b{font-size:17px}.tip p{margin:0;color:var(--muted);font-size:15px}
+.tip-foot{display:flex;align-items:center;justify-content:space-between}
+.tip-dim{position:fixed;inset:0;z-index:29;background:rgba(10,20,18,.35)}
 /* calendar */
 /* week and day views */
 .wk-head{display:flex;align-items:center;gap:8px;padding:12px 10px 6px}
@@ -1033,9 +1056,70 @@ function todayLayout(){
   ids.forEach((id,i)=>{ if(!order.includes(id)) order.splice(Math.min(order.length,i),0,id); });
   return {order,hidden:Array.isArray(p.hidden)?p.hidden.filter(x=>ids.includes(x)):[]};
 }
+/* GET STARTED: a first-day checklist on Today for new accounts, built from what they picked; steps tick themselves off. */
+const GS_SINCE='2026-12-06';
+S.newUser=!!window.HB_DEMO;
+(async()=>{ try{ const sess=window.homebase&&window.homebase.client&&(await window.homebase.client.auth.getSession()).data.session;
+  const made=sess&&sess.user&&sess.user.created_at; if(made&&made.slice(0,10)>=GS_SINCE){ S.newUser=true; if(S.tab==='today'&&typeof update==='function') update(); } }catch(e){} })();
+const gsGet=()=>lsGet(LSP+'gs','');      // '' (show to new accounts), 'show' (asked for), 'hidden'
+function gsSteps(){
+  const st=[], ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+  const standalone=window.homebase&&window.homebase.isStandalone&&window.homebase.isStandalone();
+  if(ios&&!window.HB_DEMO) st.push({t:'Add to Home Screen',d:'So it opens like an app',done:!!standalone,go:'How',fn:openAlerts});
+  st.push({t:'Turn on alerts',d:'So reminders reach your phone',done:S.pushStatus==='on',go:'Turn on',fn:openAlerts});
+  st.push({t:'Add your first event',d:'Try typing "Dinner Friday at 7"',done:S.events.some(e=>!isWork(e)),go:'Try it',fn:()=>openEvent()});
+  if(featOn('lists')) st.push({t:'Add a chore',d:'Something that repeats, like trash night',done:S.tasks.some(t=>t.list!=='grocery'),go:'Lists',fn:()=>openTask(null,{list:'todo'}),picked:true});
+  if(featOn('groceries')) st.push({t:'Add to the grocery list',d:'It learns what you buy often',done:S.tasks.some(t=>t.list==='grocery'),go:'Add',fn:()=>openTask(null,{list:'grocery'}),picked:true});
+  if(featOn('bills')) st.push({t:'Add a bill',d:'Rent, utilities or a subscription',done:S.bills.length>0,go:'Add',fn:()=>openBill(),picked:true});
+  if(HAS_PET) st.push({t:`Log ${PET}'s first ${PET_DOG?'walk':'meal'}`,d:'Tap a tile on the pet card',done:S.pet.length>0,go:'Show me',fn:()=>{ const el=document.querySelector('[data-sec=mallie]'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); },picked:true});
+  if(featOn('lights')) st.push({t:'Connect your lights',d:'Govee, LIFX, Hue or Alexa',done:!!(HOME&&HOME.lights_mode),go:'Connect',fn:()=>go('lights'),picked:true});
+  return st;
+}
+function getStartedCard(){
+  const mode=gsGet(); if(mode==='hidden'||(mode!=='show'&&!S.newUser)||!S.canWrite) return null;
+  const st=gsSteps(), n=st.filter(x=>x.done).length;
+  const hide=()=>{ lsSet(LSP+'gs','hidden'); update(); toast('Hidden. It\'s in Home & account, Help & setup.'); };
+  if(n===st.length) return h('div',null,
+    h('div',{class:'gs-done'},h('b',{text:'You\'re all set up!'}),h('span',{text:`${n} of ${n} done. Here's more you can do.`})),
+    section('More you can do',moreYouCanDo(),h('button',{class:'linkbtn',type:'button',onclick:hide},'Hide')));
+  const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/></svg>';
+  return h('div',{class:'gs'},
+    h('div',{class:'gs-top'},h('div',{class:'gs-ring',style:`--p:${Math.round(n/st.length*100)}`},h('span',{text:`${n}/${st.length}`})),
+      h('div',{style:'flex:1'},h('b',{text:'Get started'}),h('small',{text:'Your first day. Tap a step to do it now.'})),
+      h('button',{class:'linkbtn',type:'button',onclick:hide},'Hide')),
+    ...st.map(x=>{ const c=h('span',{class:'gs-ck'}); if(x.done) c.innerHTML=ck;
+      return h('button',{type:'button',class:'gs-step'+(x.done?' done':''),onclick:x.done?null:x.fn},c,
+        h('span',null,x.picked&&!x.done?h('span',{class:'gs-tag',text:'You picked this'}):null,h('b',{text:x.t}),h('small',{text:x.d})),
+        x.done?null:h('span',{class:'go',text:x.go+' ›'})); }));
+}
+function moreYouCanDo(){
+  const row=(ic,t,d,b,fn)=>h('div',{class:'row'},h('span',{class:'lead bill'},icon(ic)),h('div',{class:'row-main'},h('span',{class:'row-title',text:t}),h('span',{class:'row-meta'},h('span',{text:d}))),h('button',{class:'btn small',type:'button',onclick:fn},b));
+  return h('div',{class:'card'},
+    row('chat','Ask Siri','"Hey Siri, Update Homebase"','Set up',openShortcuts),
+    row('cal','iPhone Calendar','See plans in Apple Calendar','Add',openCalendarSync),
+    row('sliders','Customize Today','Reorder or hide sections','Open',openCustomizeToday),
+    row('spark','Customize Homebase','Turn sections on or off','Open',openFeatures));
+}
+/* TIPS: one tip per tab on its first visit, for new accounts; "Show tips again" in Help & setup replays them. */
+const TIPS={calendar:['Add an event or work shift','Tap + here. Shifts can repeat every week, and everyone in your home sees them.'],
+  lists:['Add a to-do or groceries','Tap + here. Chores can repeat, and anyone can check things off.'],
+  bills:['Add a bill','Tap + here. When you mark it paid it rolls to the next due date.'],
+  lights:['Connect your lights','Pick your brand below. Then make routines at the top to set several lights with one tap.']};
+function maybeTip(tab){
+  if(!TIPS[tab]||!(S.newUser||S.tipsAgain)||!S.canWrite) return;
+  let seen=[]; try{ seen=JSON.parse(localStorage.getItem(LSP+'tips')||'[]'); }catch(e){}
+  if(seen.includes(tab)||document.querySelector('.tip,.sheet')) return;
+  const keys=Object.keys(TIPS).filter(k=>tabOn(k)), i=keys.indexOf(tab)+1;
+  const dim=h('div',{class:'tip-dim'}), close=()=>{ seen.push(tab); try{ localStorage.setItem(LSP+'tips',JSON.stringify(seen)); }catch(e){} dim.remove(); tip.remove(); };
+  dim.onclick=close;
+  const tip=h('div',{class:'tip',role:'dialog','aria-label':TIPS[tab][0]},h('b',{text:TIPS[tab][0]}),h('p',{text:TIPS[tab][1]}),
+    h('div',{class:'tip-foot'},h('span',{class:'hint',text:`Tip ${i} of ${keys.length}`}),h('button',{class:'btn small primary',type:'button',onclick:close},'Got it')));
+  document.body.append(dim,tip);
+}
 V.today={
   mount(root){
     const L=todayLayout(); this.key=JSON.stringify(L); this.box={};
+    this.gs=h('div'); root.append(this.gs);
     for(const id of L.order){ if(L.hidden.includes(id)) continue; const el=h('div',{'data-sec':id}); this.box[id]=el; root.append(el); }
     const hr=new Date().getHours(); this.greet=hr<12?'Good morning':hr<17?'Good afternoon':'Good evening';
     if(this.box.summary){ this.h1=h('h1',{text:this.greet}); this.lines=h('div',{class:'hero-lines'});
@@ -1049,6 +1133,7 @@ V.today={
   update(){
     if(JSON.stringify(todayLayout())!==this.key){ go('today'); return; }    // layout changed, maybe on the other phone
     const T=today(), B=this.box;
+    if(this.gs) this.gs.replaceChildren(...[getStartedCard()].filter(Boolean));
     const lateTasks=featOn('lists')?S.tasks.filter(t=>t.list!=='grocery'&&!t.done&&isDate(t.due)&&t.due<T):[];
     const lateBills=featOn('bills')?S.bills.filter(b=>isDate(b.due)&&b.due<T):[];
     const todays=agenda(T,T,{noWork:true});
@@ -1821,7 +1906,13 @@ async function openHome(){
   const petSave=h('button',{class:'btn small primary',type:'button',onclick:async()=>{
     if(hasPet.checked&&!petName.value.trim()){ toast("Add your pet's name."); return; } petSave.disabled=true;
     try{ await hb.home.update({has_pet:hasPet.checked,pet_name:petName.value.trim(),pet_kind:kind}); location.reload(); }catch(e){ toast(errText(e)); petSave.disabled=false; } }},'Save');
-  box.append(group("What's new",h('p',{class:'hint',style:'margin:0',text:'Everything that changed in recent updates.'}),h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:openNews},'See updates'))));
+  { const n=gsSteps(), d=n.filter(x=>x.done).length;
+    const hrow=(ic,t,sub,fn)=>h('button',{type:'button',style:'display:flex;align-items:center;gap:12px;width:100%;padding:8px 0;background:none;border:0;text-align:left;font:inherit;color:inherit',onclick:fn},h('span',{class:'lead event'},icon(ic)),h('span',{style:'flex:1'},h('b',{style:'display:block',text:t}),h('span',{class:'hint',text:sub})),h('span',{class:'hint',text:'›'}));
+    box.append(group('Help & setup',
+      hrow('check','Get started checklist',`${d} of ${n.length} done · show it on Today`,()=>{ lsSet(LSP+'gs','show'); closeSheet(); go('today'); }),
+      hrow('spark','More you can do','Siri, iPhone Calendar and more',()=>{ closeSheet(); shell('More you can do',moreYouCanDo()); }),
+      hrow('repeat','Show tips again',"Replays each tab's first-visit tip",()=>{ try{ localStorage.removeItem(LSP+'tips'); }catch(e){} S.tipsAgain=true; closeSheet(); toast('Tips will show as you visit each tab'); }),
+      hrow('bell',"What's new",'Everything that changed in recent updates',openNews))); }
   box.append(group('Customize Homebase',h('p',{class:'hint',style:'margin:0',text:'Turn off what your home doesn\'t use. It hides the tab and Today cards; nothing is deleted.'}),h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:openFeatures},'Choose what shows'))));
   box.append(group('Pet',h('label',{class:'field-toggle',for:'home-pet'},h('span',{style:'font-weight:500',text:'We have a pet'}),hasPet),petBox,h('div',{class:'btn-row'},petSave)));
 
@@ -3199,6 +3290,7 @@ function go(tab){
   if(tab!=='lights') V.lights.hide();
   V[tab].mount(main);
   renderTabs(); update(); window.scrollTo(0,0);
+  setTimeout(()=>{ if(S.tab===tab) maybeTip(tab); },700);
   if(location.hash.slice(1)!==tab){ try{ location.hash=tab; }catch(e){} }
 }
 let raf=0;
