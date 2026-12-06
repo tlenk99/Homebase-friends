@@ -47,7 +47,8 @@ A shared household app for a couple, or for one person living alone. It runs in 
 - **Siri ("Update Homebase"):** a Shortcut calls `quick?t=<token>&do=say&text=…`. Each person has their own token, which can be reset.
 - **Feedback:** an idea, problem, "love it" or other note, 2–2000 characters. Signed-in sends are limited to 20 a day per person; the demo to 30 an hour across the whole site.
 - **Demo:** the same app over a fake data layer (`demo.js`). Nothing is saved, except feedback, which is real.
-- **Built but switched off:** AI quick add, date ideas and "Import a schedule" (`config.js` `aiEnabled: false`). Switching them on needs a `claude` function that isn't in the repo or deployed.
+- **Import a work schedule (Calendar → Work schedules, or + on Calendar):** a photo, screenshot or pasted text becomes one-off work shifts for one person. It is read **on the phone**, free, with no AI service: `schedread.js` turns the text into shifts and, for photos, runs Tesseract.js (`vendor/tesseract/`, Apache-2.0, about 7 MB downloaded the first time it is used). Before reading, the photo is turned black and white and table lines are wiped out. It reads a team grid (a row of weekdays, then one row per person; only the row with the name typed in is used) or a list ("Mon 12/7 9-5", or a work app screenshot with the date above the times). Times without am/pm are read the usual way (9-5 is 9 AM to 5 PM, 2-10 is 2 PM to 10 PM). Every shift is listed with a tick box before anything is added; past days start unticked; a shift already on the calendar at the same day and start time is skipped. The photo is never uploaded.
+- **Built but switched off:** AI quick add and date ideas (`config.js` `aiEnabled: false`). Switching them on needs a `claude` function that isn't in the repo or deployed.
 
 ## 4. Alerts
 

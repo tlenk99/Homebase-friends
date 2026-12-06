@@ -1,9 +1,9 @@
 /* Homebase service worker: shows push alerts, opens the app when one is tapped,
    and keeps a copy of the app's files so it opens with no signal. */
 // Named hbf-… so it never touches the other Homebase on this same github.io address.
-const CACHE = 'hbf-app-v16';
+const CACHE = 'hbf-app-v17';
 const SHELL = ['./', './index.html', './platform.js', './config.js', './manifest.webmanifest',
-  './icons/icon-192.png', './icons/apple-touch-icon.png', './vendor/supabase.js', './quickparse.js'];
+  './icons/icon-192.png', './icons/apple-touch-icon.png', './vendor/supabase.js', './quickparse.js', './schedread.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
