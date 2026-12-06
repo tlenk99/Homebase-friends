@@ -870,7 +870,7 @@ const home = {
   current: () => homeInfo,
   async info() {
     const [h, ms, host] = await Promise.all([
-      sb.from('households').select('id,name,has_pet,pet_name,pet_kind,lights_mode,solo,features').eq('id', household).maybeSingle(),
+      sb.from('households').select('id,name,has_pet,pet_name,pet_kind,pets,lights_mode,solo,features').eq('id', household).maybeSingle(),
       sb.from('members').select('user_id,name,color').eq('household', household),
       sb.rpc('is_site_admin')]);
     if (!h.data) return homeInfo;
@@ -880,7 +880,7 @@ const home = {
   },
   async update(fields) {
     await ready;
-    const ok = ['name', 'has_pet', 'pet_name', 'pet_kind', 'solo', 'features'], row = {};
+    const ok = ['name', 'has_pet', 'pet_name', 'pet_kind', 'pets', 'solo', 'features'], row = {};
     for (const k of ok) if (k in fields) row[k] = fields[k];
     const { error } = await sb.from('households').update(row).eq('id', household);
     if (error) throw toErr(error);

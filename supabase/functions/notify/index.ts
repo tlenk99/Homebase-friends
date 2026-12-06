@@ -277,7 +277,7 @@ async function runAutopay(household: string, T: string, bills: Doc[]) {
 
 // ---------- timed reminders ----------
 async function tick() {
-  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind,solo,features");
+  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind,pets,solo,features");
   let sent = 0;
   for (const hh of hhs ?? []) {
     // One home with bad data (an unknown time zone, an odd record) must not stop the others.
@@ -332,16 +332,23 @@ async function tick() {
           sent += await deliver(u, { title: `Good morning, ${first(m)}`, body: parts.length ? parts.join(" · ") : "Nothing due today. Enjoy it.", url: "./#today", tag: "morning" });
         }
         // Mallie, at this person's morning and evening times, only if something is missing
+        // Every pet in one alert: the first pet's log is mallie/<date>, another pet's mallie/<pet id>~<date>.
+        const PETS = !PET ? [] : [{ id: "", name: PET, dog: DOG },
+          ...(Array.isArray(hh.pets) ? hh.pets : []).filter((x: any) => x && x.id && x.name).map((x: any) => ({ id: String(x.id), name: String(x.name), dog: (x.kind || "dog") === "dog" }))];
         for (const [part, pp, label] of [["am", p.petAm, "morning"], ["pm", p.petPm, "evening"]] as const) {
-          if (!PET || !pp.on || !at(pp.time)) continue;
+          if (!PETS.length || !pp.on || !at(pp.time)) continue;
           // An evening reminder set after midnight checks the evening that just ended.
           const day = part === "pm" && toMin(pp.time) < 4 * 60 ? addDays(T, -1) : T;
-          const petDoc = (rows ?? []).find((r) => r.path === `mallie/${day}`)?.data ?? {};
-          const rec = petDoc[part] ?? {}, miss: string[] = [];
-          if (DOG && !rec.walk?.at) miss.push(`${label} walk`);
-          if (!rec.fed?.at) miss.push(`${label} feeding`);
-          if (miss.length && await once(`${hh.id}:pet-${part}:${u}:${day}`)) {
-            sent += await deliver(u, { title: `${PET} 🐾`, body: `Still needs: ${miss.join(" and ")}`, url: "./#today", tag: `pet-${part}` });
+          const lines: string[] = [];
+          for (const pet of PETS) {
+            const petDoc = (rows ?? []).find((r) => r.path === `mallie/${pet.id ? pet.id + "~" : ""}${day}`)?.data ?? {};
+            const rec = petDoc[part] ?? {}, miss: string[] = [];
+            if (pet.dog && !rec.walk?.at) miss.push(`${label} walk`);
+            if (!rec.fed?.at) miss.push(`${label} feeding`);
+            if (miss.length) lines.push(PETS.length > 1 ? `${pet.name} still needs: ${miss.join(" and ")}` : `Still needs: ${miss.join(" and ")}`);
+          }
+          if (lines.length && await once(`${hh.id}:pet-${part}:${u}:${day}`)) {
+            sent += await deliver(u, { title: PETS.length > 1 ? "Your pets 🐾" : `${PET} 🐾`, body: lines.join(" · "), url: "./#today", tag: `pet-${part}` });
           }
         }
         // Bills due tomorrow (not autopay) that this person pays, or that you share

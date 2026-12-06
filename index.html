@@ -335,6 +335,11 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .swipe-bg span{display:flex;align-items:center;gap:6px;opacity:0}.swipe-bg svg{width:18px;height:18px}
 .swipe.r .swipe-bg{background:var(--accent)}.swipe.r .sw-done{opacity:1}
 .swipe.l .swipe-bg{background:var(--bad,#c0392b)}.swipe.l .sw-del{opacity:1}
+.pets-sw{display:flex;gap:8px;overflow-x:auto;padding:12px 14px 2px;scrollbar-width:none}
+.pets-sw button{flex:none;white-space:nowrap;display:flex;align-items:center;gap:8px;padding:5px 14px 5px 5px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font:inherit;font-weight:600;color:var(--ink)}
+.pets-sw button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.pets-sw .av{width:30px;height:30px;border-radius:50%;object-fit:cover}
+.pets-sw .due{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--warn-soft);color:var(--warn)}
 /* get started checklist and tips */
 .gs{border:2px solid var(--accent);border-radius:20px;background:var(--surface);padding:14px 16px;margin-bottom:18px}
 .gs-top{display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
@@ -1863,6 +1868,7 @@ const NEWS=[
   {v:'2026-12-06',date:'December 6, 2026',title:'New this week',items:[['bulb','Light routines: one tap sets several lights at once (Govee, LIFX and Hue together) or starts an Alexa routine. Add a timer to turn them off later. Find them at the top of Lights.'],
     ['cal','Week and Day views in Calendar: see each day\'s shifts and plans as blocks, and tap a day for its timeline. Filter by person.'],
     ['check','Swipe tasks: swipe a task right to mark it done, or left to remove it. Undo is right there if you slip.'],
+    ['paw','More than one pet: add more pets in Home & account. Tap a pet\'s name on Today to see its walks and meals.'],
     ['upload','Import a work schedule again: pick a photo or screenshot of your schedule and tick the shifts to add. The photo stays on your phone.'],
     ['spark','Customize Homebase: turn off what your home doesn\'t use (Home & account, Customize Homebase). Nothing is deleted.']]},
 ];
@@ -1947,7 +1953,25 @@ async function openHome(){
       hrow('repeat','Show tips again',"Replays each tab's first-visit tip",()=>{ try{ localStorage.removeItem(LSP+'tips'); }catch(e){} S.tipsAgain=true; closeSheet(); toast('Tips will show as you visit each tab'); }),
       hrow('bell',"What's new",'Everything that changed in recent updates',openNews))); }
   box.append(group('Customize Homebase',h('p',{class:'hint',style:'margin:0',text:'Turn off what your home doesn\'t use. It hides the tab and Today cards; nothing is deleted.'}),h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:openFeatures},'Choose what shows'))));
-  box.append(group('Pet',h('label',{class:'field-toggle',for:'home-pet'},h('span',{style:'font-weight:500',text:'We have a pet'}),hasPet),petBox,h('div',{class:'btn-row'},petSave)));
+  // more pets: up to 6 in all
+  const extras=(Array.isArray(info.pets)?info.pets:[]).map(p=>({...p}));
+  const extraBox=h('div',{style:'display:flex;flex-direction:column;gap:8px'});
+  const saveExtras=async()=>{ try{ applyHome(await hb.home.update({pets:extras})); toast('Saved'); paintExtras(); go(S.tab); }catch(e){ toast(errText(e)); } };
+  const paintExtras=()=>{ extraBox.replaceChildren(...extras.map((p,i)=>h('div',{class:'field-toggle'},h('span',null,h('b',{text:p.name}),' ',h('span',{class:'hint',text:p.kind==='dog'?'Dog':p.kind==='cat'?'Cat':'Pet'})),
+      armedBtn('Remove',async()=>{ extras.splice(i,1); await saveExtras(); }))),
+    extras.length<5&&hasPet.checked?h('button',{class:'btn small',type:'button',onclick:()=>{
+      const nm=h('input',{type:'text',id:'xp-name',autocomplete:'off',placeholder:"Pet's name",maxlength:'40'}); let k='dog';
+      const sg=h('div',{class:'seg',role:'group','aria-label':'Kind of pet'});
+      const pt=()=>sg.replaceChildren(...[['dog','Dog'],['cat','Cat'],['other','Other']].map(([kk,l])=>h('button',{type:'button','aria-pressed':String(kk===k),onclick:()=>{k=kk;pt();}},l))); pt();
+      shell('Add a pet',h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('label',{class:'field',for:'xp-name'},h('span',{class:'field-label',text:'Name'}),nm),sg,
+        h('p',{class:'hint',style:'margin:0',text:'Dogs get walks and meals; other pets get meals. Each pet has its own card on Today.'})),
+        h('div',{class:'sheet-foot'},h('button',{class:'btn primary',type:'button',onclick:async()=>{ const n=nm.value.trim().slice(0,40); if(!n){ toast("Add your pet's name."); return; }
+          if(PETS.some(x=>x.name.toLowerCase()===n.toLowerCase())){ toast('You already have a pet with that name.'); return; }
+          extras.push({id:'p'+Math.random().toString(36).slice(2,8),name:n,kind:k}); closeSheet(); await saveExtras(); }},'Add pet')));
+      setTimeout(()=>nm.focus(),60); }},icon('plus'),'Add another pet'):null); };
+  paintExtras();
+  box.append(group('Pet',h('label',{class:'field-toggle',for:'home-pet'},h('span',{style:'font-weight:500',text:'We have a pet'}),hasPet),petBox,h('div',{class:'btn-row'},petSave),
+    h('span',{class:'field-label',style:'margin-top:6px',text:'More pets'}),extraBox));
 
   // the person who runs this Homebase
   if(info.isHost){
@@ -2009,10 +2033,17 @@ function openFeedback(page){
   setTimeout(()=>msg.focus(),60);
 }
 /* ---------- the pet: each home names its own, or has none ---------- */
-let PET='your pet', HAS_PET=true, PET_DOG=true, PET_PHOTO='', HOME=null;
+let PET='your pet', HAS_PET=true, PET_DOG=true, PET_PHOTO='', HOME=null; S.petSel='';
 let FEAT_OFF=new Set();
-function applyHome(x){ if(!x) return; HOME=x; FEAT_OFF=new Set(Array.isArray(x.features)?x.features:[]); HAS_PET=x.has_pet!==false; PET=(HAS_PET&&x.pet_name)||'your pet'; PET_DOG=(x.pet_kind||'dog')==='dog';
-  PET_PHOTO=''; }
+/* PETS: the first pet lives on the home (pet_name, pet_kind); more pets (up to 6 in all) are in households.pets.
+   PET and PET_DOG follow the pet picked on Today; its log is mallie/<date>, another pet's is mallie/<pet id>~<date>. */
+let PETS=[];
+function applyHome(x){ if(!x) return; HOME=x; FEAT_OFF=new Set(Array.isArray(x.features)?x.features:[]); HAS_PET=x.has_pet!==false;
+  PETS=HAS_PET?[{id:'',name:x.pet_name||'your pet',kind:x.pet_kind||'dog'},...(Array.isArray(x.pets)?x.pets:[]).filter(p=>p&&p.id&&p.name)]:[];
+  pickPet(lsGet(LSP+'pet','')); PET_PHOTO=''; }
+function pickPet(id){ const p=PETS.find(x=>x.id===id)||PETS[0]; S.petSel=p?p.id:'';
+  PET=p?p.name:'your pet'; PET_DOG=p?(p.kind||'dog')==='dog':true; }
+const petKey=d=>S.petSel?`${S.petSel}~${d}`:d;
 applyHome(window.homebase&&window.homebase.home&&window.homebase.home.current());
 const lightsOn=()=>!HOME||!!HOME.lights_mode;
 /* FEATURE SWITCHES: each home turns whole sections off; their data is kept. The pet follows "We have a pet". */
@@ -2023,11 +2054,12 @@ const tabOn=k=>k==='lists'?featOn('lists')||featOn('groceries'):k==='bills'||k==
 /** "Just me": a home for one person, so partner things (date nights, check-ins, notes for each other, invites) are hidden. */
 const SOLO=()=>!!(HOME&&HOME.solo);
 /** The pet's photo, or a letter in a circle until someone adds one. */
-function petPhotoSrc(){ if(S.petPhoto) return S.petPhoto; if(PET_PHOTO) return PET_PHOTO;
-  const c=((PET.match(/[A-Za-z0-9]/)||['?'])[0]).toUpperCase();
+function petPhotoSrc(id){ const k=id==null?S.petSel:id, ph=(S.petPhotos||{})[k||'mallie']; if(ph) return ph; if(!k&&PET_PHOTO) return PET_PHOTO;
+  const nm=(PETS.find(x=>x.id===k)||{}).name||PET;
+  const c=((nm.match(/[A-Za-z0-9]/)||['?'])[0]).toUpperCase();
   return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#D3ECE7"/><text x="32" y="43" font-family="system-ui,sans-serif" font-size="30" font-weight="700" text-anchor="middle" fill="#0E7469">${c}</text></svg>`); }
 const PET_PARTS=[['am','Morning'],['pm','Evening']];
-const petDay=d=>S.pet.find(x=>x.id===d)||null;
+const petDay=d=>S.pet.find(x=>x.id===petKey(d))||null;
 const petRec=(d,part,kind)=>{ const x=petDay(d); const r=x&&x[part]&&x[part][kind]; return r&&r.at?r:null; };
 /** Mallie's day runs until 4 AM, so a late-night walk counts toward the evening before. */
 const PET_DAY_END=4;
@@ -2037,11 +2069,15 @@ function petNowPart(){ const hr=new Date().getHours(); return hr<PET_DAY_END||hr
 function petIsLate(part,kind){ const hr=new Date().getHours(); if(hr<PET_DAY_END||petRec(petToday(),part,kind)) return false; return part==='am'?hr>=10:hr>=19; }
 /** A time on a Mallie day: evening times before 4 AM belong to the next calendar day. */
 function petIso(day,part,time){ const d=part==='pm'&&time<`0${PET_DAY_END}:00`?addDays(day,1):day; return new Date(`${d}T${time}:00`).toISOString(); }
-function petOverdue(){ const miss=[]; if(!HAS_PET) return null;
+function petMissing(){ const miss=[];
   for(const [part,lab] of PET_PARTS) for(const [kind,word] of (PET_DOG?[['walk','walk'],['fed','feeding']]:[['fed','feeding']])) if(petIsLate(part,kind)) miss.push(`${lab.toLowerCase()} ${word}`);
-  return miss.length?`${PET} still needs: ${miss.join(', ')}`:null; }
-async function petWrite(d,patch){ const r=db.doc('mallie/'+d);
-  if(petDay(d)) await r.update(patch); else await r.set({date:d,...patch}); }
+  return miss; }
+/** Each pet's missing walks and meals, run with that pet picked. */
+function petsMissing(){ const keep=S.petSel, out=[]; for(const p of PETS){ pickPet(p.id); const m=petMissing(); if(m.length) out.push([p,m]); } pickPet(keep); return out; }
+function petOverdue(){ if(!HAS_PET) return null; const all=petsMissing(); if(!all.length) return null;
+  return all.map(([p,m])=>`${p.name} still needs: ${m.join(', ')}`).join(' · '); }
+async function petWrite(d,patch){ const r=db.doc('mallie/'+petKey(d));
+  if(petDay(d)) await r.update(patch); else await r.set(S.petSel?{date:d,pet:S.petSel,...patch}:{date:d,...patch}); }
 async function petToggle(part,kind){
   if(!S.canWrite||!db||!S.me) return; const T=petToday(), cur=petRec(T,part,kind), lab=PET_PARTS.find(x=>x[0]===part)[1].toLowerCase();
   if(cur){
@@ -2060,8 +2096,8 @@ async function petMark(part,what){
     await safe(()=>petWrite(T,{[part]:{walk:{by:S.me,at:nowIso(),act:act?act.id:'',[what]:true}}})); }
 }
 function lastPoop(){
-  const days=[...S.pet].filter(x=>isDate(x.id)).sort((a,b)=>b.id.localeCompare(a.id));
-  for(const d of days) for(const part of ['pm','am']){ const w=d[part]&&d[part].walk; if(w&&w.at&&w.poop) return {d:d.id,at:w.at}; }
+  const days=[...S.pet].filter(x=>S.petSel?x.pet===S.petSel:isDate(x.id)).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  for(const d of days) for(const part of ['pm','am']){ const w=d[part]&&d[part].walk; if(w&&w.at&&w.poop) return {d:d.date,at:w.at}; }
   return null;
 }
 function petSection(){
@@ -2092,7 +2128,16 @@ function petSection(){
   const siri=S.canWrite&&db?h('div',{class:'pet-foot',style:'display:flex;flex-wrap:wrap;gap:4px 16px'},
     h('button',{class:'linkbtn',type:'button',onclick:openPetHistory},'Fix a time or earlier day'),
     h('button',{class:'linkbtn',type:'button',onclick:openShortcuts},`Log ${PET_DOG?'walks':'feedings'} with Siri: "Update Homebase"`)):null;
-  return h('section',{class:'section'},h('div',{class:'card'},head,grid,siri));
+  return h('section',{class:'section'},h('div',{class:'card'},petChips(),head,grid,siri));
+}
+function petChips(){
+  if(PETS.length<2) return null;
+  const todo=new Map(petsMissing().map(([p,m])=>[p.id,m.length]));
+  return h('div',{class:'pets-sw',role:'group','aria-label':'Pets'},PETS.map(p=>{
+    const av=h('img',{class:'av',alt:''}); av.src=petPhotoSrc(p.id);
+    const n=todo.get(p.id);
+    return h('button',{type:'button','aria-pressed':String(p.id===S.petSel),onclick:()=>{ lsSet(LSP+'pet',p.id); pickPet(p.id); update(); }},
+      av,p.name,n&&p.id!==S.petSel?h('span',{class:'due',text:`${n} to do`}):null); }));
 }
 function openPetPhoto(){
   if(!db||!S.canWrite) return; let data=null;
@@ -2104,7 +2149,7 @@ function openPetPhoto(){
     try{ data=await shrinkPhoto(f); if(!data) throw 0; big.src=data; err.textContent=''; save.disabled=false; }
     catch(e){ data=null; err.textContent="Couldn't read that photo. Try a different one."; } });
   save.addEventListener('click',async()=>{ if(!data) return; save.disabled=true;
-    try{ await db.doc('petprofile/mallie').set({photo:data,by:S.me,at:nowIso()}); closeSheet(); toast('Photo updated'); }
+    try{ await db.doc('petprofile/'+(S.petSel||'mallie')).set({photo:data,by:S.me,at:nowIso()}); closeSheet(); toast('Photo updated'); }
     catch(e){ err.textContent=errText(e); save.disabled=false; } });
   shell(`${PET}'s photo`,h('div',{style:'display:flex;flex-direction:column;gap:12px'},big,
     h('label',{class:'field'},h('span',{class:'field-label',text:'Choose a new photo'}),file),err),h('div',{class:'sheet-foot'},save));
@@ -3382,7 +3427,7 @@ async function boot(){
   },err=>{ clearTimeout(timer); if(err&&err.code==='revoked') S.canWrite=false; S.status='error'; schedule(); });
   watch('events','events'); watch('tasks','tasks'); watch('bills','bills'); watch('ideas','ideas'); watch('notes','notes'); watch('members','members'); watch('checkins','checkins');
   if(HAS_PET) db.collection('mallie').where('date','>=',addDays(today(),-7)).onSnapshot(snap=>{S.pet=snap.docs.map(d=>({id:d.id,...d.data()}));schedule();},()=>{});
-  db.doc('petprofile/mallie').onSnapshot(d=>{S.petPhoto=d.exists?safePhoto(d.data()):null;schedule();},()=>{});
+  db.collection('petprofile').onSnapshot(snap=>{ S.petPhotos={}; snap.docs.forEach(d=>{ const ph=safePhoto(d.data()); if(ph) S.petPhotos[d.id]=ph; }); schedule(); },()=>{});
   db.doc('grocerystats/all').onSnapshot(d=>{S.gstatsExists=d.exists; S.gstats=d.exists?d.data():null; schedule();},()=>{});
   if(S.me) db.doc('uiprefs/'+S.me).onSnapshot(d=>{S.uiprefs=d.exists?d.data():null; schedule();},()=>{});
   if(S.me){

@@ -1017,3 +1017,11 @@ alter table public.households drop constraint if exists households_features_ok;
 alter table public.households add constraint households_features_ok
   check (features <@ array['lists', 'groceries', 'bills', 'lights']::text[]);
 grant update (features) on public.households to authenticated;
+
+-- ---------- more pets (added 2026-12-06) ----------
+-- The first pet stays in has_pet / pet_name / pet_kind. Up to 5 more: [{ id, name, kind }]. Their logs are mallie/<id>~<date>.
+alter table public.households add column if not exists pets jsonb not null default '[]'::jsonb;
+alter table public.households drop constraint if exists households_pets_ok;
+alter table public.households add constraint households_pets_ok
+  check (jsonb_typeof(pets) = 'array' and jsonb_array_length(pets) <= 5 and length(pets::text) <= 2000);
+grant update (pets) on public.households to authenticated;

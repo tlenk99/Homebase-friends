@@ -152,7 +152,7 @@ function lights(body) {
 }
 
 /* ---------- the pretend database client ---------- */
-const HOME = { id: HH, name: 'The Demo House', features: [], has_pet: true, pet_name: 'Biscuit', pet_kind: 'dog', lights_mode: 'simple', solo: false,
+const HOME = { id: HH, name: 'The Demo House', features: [], has_pet: true, pet_name: 'Biscuit', pet_kind: 'dog', pets: [{ id: 'pluna', name: 'Luna', kind: 'cat' }], lights_mode: 'simple', solo: false,
   place: 'Austin, Texas', lat: 30.27, lon: -97.74, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago' };
 const MEMBERS = [{ user_id: ME, household: HH, name: 'Alex', color: '#0E7469' }, { user_id: PARTNER, household: HH, name: 'Jordan', color: '#C93D62' }];
 const merge = (a, b) => { if (!a || typeof a !== 'object' || !b || typeof b !== 'object') return b; const r = { ...a };

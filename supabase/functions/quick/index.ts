@@ -139,10 +139,23 @@ Deno.serve(async (req) => {
   const { data: mem } = await admin.from("members").select("household").eq("user_id", me).maybeSingle();
   if (!mem) return say("You're not in a Homebase household.", 403);
   const hh = mem.household as string;
-  const { data: house } = await admin.from("households").select("tz,has_pet,pet_name,pet_kind,lights_mode").eq("id", hh).maybeSingle();
+  const { data: house } = await admin.from("households").select("tz,has_pet,pet_name,pet_kind,pets,lights_mode").eq("id", hh).maybeSingle();
   // This home's pet, or "" when it has none. Only dogs get walks.
-  const PET = house?.has_pet === false ? "" : (house?.pet_name || "your pet");
-  const DOG = (house?.pet_kind || "dog") === "dog";
+  let PET = house?.has_pet === false ? "" : (house?.pet_name || "your pet");
+  let DOG = (house?.pet_kind || "dog") === "dog";
+  // More pets: the first pet's log is mallie/<date>, another pet's mallie/<pet id>~<date>. With more than one,
+  // the person names the pet ("fed Luna"); without a name we ask which.
+  const PETS = !PET ? [] : [{ id: "", name: PET, kind: house?.pet_kind || "dog" },
+    ...(Array.isArray(house?.pets) ? house.pets : []).filter((x: any) => x && x.id && x.name).map((x: any) => ({ id: String(x.id), name: String(x.name), kind: String(x.kind || "dog") }))];
+  let PETKEY = "", askWhich = false;
+  const choosePet = (said: string) => {
+    if (PETS.length < 2) return;
+    const low = ` ${said.toLowerCase().replace(/[^a-z0-9' ]+/g, " ")} `;
+    const hit = PETS.find((x) => low.includes(` ${x.name.toLowerCase()} `) || low.includes(` ${x.name.toLowerCase()}'s `));
+    if (!hit) { askWhich = true; return; }
+    PET = hit.name; DOG = hit.kind === "dog"; PETKEY = hit.id ? hit.id + "~" : "";
+  };
+  const whichPet = () => `Which pet? Say it with a name, like "${PETS.find((x) => x.kind === "dog") ? "walked " + PETS.find((x) => x.kind === "dog")!.name : "fed " + PETS[0].name}" or "fed ${PETS[PETS.length - 1].name}".`;
   const tz = house?.tz || "America/New_York";
   const { data: memRows } = await admin.from("members").select("user_id,name").eq("household", hh);
   const people: Person[] = (memRows ?? []).map((m: any) => ({ id: m.user_id, first: String(m.name || "").split(" ")[0], me: m.user_id === me }));
@@ -191,8 +204,9 @@ Deno.serve(async (req) => {
   // ---------- actions ----------
   const logPet = async (o: { walk?: boolean; fed?: boolean; pee?: boolean; poop?: boolean; by?: string }) => {
     if (!PET) return "This home doesn't have a pet set up. Add one in Homebase: tap the people in the top corner.";
+    if (askWhich) return whichPet();
     if (!DOG) { if (!o.fed) return `${PET} doesn't get walks in Homebase. Try "fed ${PET}".`; o = { fed: true, by: o.by }; }
-    const by = o.by || me, path = `mallie/${petDay}`, cur = (await getDoc(hh, path)) ?? { date: petDay };
+    const by = o.by || me, path = `mallie/${PETKEY}${petDay}`, cur = (await getDoc(hh, path)) ?? { date: petDay };
     const slot = { ...(cur[part] ?? {}) }, said: string[] = [];
     for (const kind of ["walk", "fed"] as const) {
       if (!o[kind]) continue;
@@ -210,7 +224,7 @@ Deno.serve(async (req) => {
       } else said.push(already ? `${PET} was already fed this ${label} by ${nameOf(slot.fed.by)}` : `logged ${PET}'s ${label} feeding${by !== me ? ` for ${NameOf(by)}` : ""}`);
       slot[kind] = rec;
     }
-    cur[part] = slot; cur.date = petDay;
+    cur[part] = slot; cur.date = petDay; if (PETKEY) cur.pet = PETKEY.slice(0, -1);
     await w.set(path, cur);
     return cap(said.join(", and ")) + ".";
   };
@@ -283,6 +297,7 @@ Deno.serve(async (req) => {
       if (tok.last_voice) await admin.from("user_tokens").update({ last_voice: null }).eq("user_id", me);
       return say(lit);
     }
+    choosePet(text);
     const it = interpret(text, { today, people, parseQuick: QP.parseQuick, grocerySection: QP.grocerySection,
       pet: PET ? { name: PET, kind: house?.pet_kind || "dog" } : null });
 
@@ -420,7 +435,8 @@ Deno.serve(async (req) => {
       }
       case "pet": {
         if (!PET) return "This home doesn't have a pet set up.";
-        const d = (await getDoc(hh, `mallie/${petDay}`)) ?? {};
+        if (askWhich) return whichPet();
+        const d = (await getDoc(hh, `mallie/${PETKEY}${petDay}`)) ?? {};
         const slot = (k: "am" | "pm", when: string) => {
           const x = d[k] ?? {};
           const walk = x.walk?.at ? `was walked by ${nameOf(x.walk.by)} at ${clockOf(x.walk.at)}${(() => { const ex = [x.walk.pee ? "pee" : "", x.walk.poop ? "poop" : ""].filter(Boolean).join(" and "); return ex ? ` with ${ex}` : ", no pee or poop logged"; })()}` : "hasn't been walked";
