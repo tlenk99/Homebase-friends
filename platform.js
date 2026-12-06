@@ -70,6 +70,7 @@ function showSignIn(message) {
           el('button', { class: 'btn big', type: 'button', text: 'Join my partner with a code', onclick: () => { setIntent('join'); mode = 'up'; render(); } }),
           el('p', { class: 'auth-sub center' }, 'Already have an account? ', el('button', { class: 'linkbtn', type: 'button', text: 'Sign in', onclick: () => { mode = 'in'; render(); } })),
           el('p', { class: 'hint center', text: 'Each home is private. Other homes can\'t see your stuff.' })));
+        maybeShowInstall();
         return;
       }
       if (mode === 'forgot') { showForgot(() => { mode = 'in'; render(); }, sess => resolve(sess)); return; }
@@ -119,6 +120,31 @@ function showSignIn(message) {
     };
     render();
   });
+}
+
+/* ---------- Add to Home Screen helper (iPhone and iPad, before the account is made) ----------
+   The Home Screen app keeps its own sign-in and is the only place alerts work, so newcomers add it first. */
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function maybeShowInstall() {
+  if (DEMO || !isIOS() || isStandalone()) return;
+  try { if (localStorage.getItem(NS + 'a2hs-skip')) return; } catch (e) { /* fine */ }
+  if (document.getElementById('a2hs')) return;
+  const notSafari = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(navigator.userAgent);
+  const share = () => { const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('class', 'share'); sv.setAttribute('aria-hidden', 'true');
+    sv.innerHTML = '<path d="M12 3v12M8 7l4-4 4 4M6 11H5v10h14V11h-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'; return sv; };
+  const close = () => { try { localStorage.setItem(NS + 'a2hs-skip', '1'); } catch (e) { /* fine */ } wrap.remove(); arrow.remove(); };
+  const step = (n, ...kids) => el('li', null, el('span', { class: 'n', text: String(n) }), el('span', null, ...kids));
+  const steps = notSafari
+    ? [step(1, 'Copy this page\'s address and open it in ', el('b', { text: 'Safari' })), step(2, 'Tap ', el('b', { text: 'Share' }), ' ', share(), ', then ', el('b', { text: 'Add to Home Screen' })), step(3, 'Tap ', el('b', { text: 'Add' }), ', then open Homebase from your Home Screen')]
+    : [step(1, 'Tap ', el('b', { text: 'Share' }), ' ', share(), ' at the bottom of Safari'), step(2, 'Scroll down, tap ', el('b', { text: 'Add to Home Screen' })), step(3, 'Tap ', el('b', { text: 'Add' }), ', then open Homebase from your Home Screen')];
+  const wrap = el('div', { class: 'a2hs', id: 'a2hs', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'a2hs-t' },
+    el('div', { class: 'a2hs-card' },
+      el('h2', { id: 'a2hs-t', text: 'First, put Homebase on your Home Screen' }),
+      el('p', { class: 'auth-sub', text: 'Alerts only work from there, and it signs in on its own, so do this before making your account.' }),
+      el('ol', null, steps),
+      el('div', { class: 'a2hs-foot' }, el('button', { class: 'btn ghost', type: 'button', text: 'Skip for now', onclick: close }))));
+  const arrow = el('div', { class: 'a2hs-arrow', 'aria-hidden': 'true', text: '\u2193' });
+  document.body.append(wrap); if (!notSafari) document.body.append(arrow);
 }
 
 /* ---------- forgot password: a reset code from your partner ---------- */
