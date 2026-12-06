@@ -133,14 +133,15 @@ async function badgeFor(userId: string): Promise<number | undefined> {
   try {
     const { data: m } = await admin.from("members").select("household").eq("user_id", userId).maybeSingle();
     if (!m) return undefined;
-    const { data: hh } = await admin.from("households").select("tz").eq("id", m.household).maybeSingle();
+    const { data: hh } = await admin.from("households").select("tz,features").eq("id", m.household).maybeSingle();
+    const OFF = new Set<string>(Array.isArray(hh?.features) ? hh.features : []);
     const T = localNow(hh?.tz || "America/New_York").date;
     const { data: rows } = await admin.from("docs").select("coll,data").eq("household", m.household).in("coll", ["tasks", "bills", "notes"]);
     let n = 0;
     for (const r of rows ?? []) {
       const d = r.data as Doc;
-      if (r.coll === "tasks" && d.list !== "grocery" && !d.done && isDate(d.due) && d.due < T) n++;
-      else if (r.coll === "bills" && isDate(d.due) && d.due < T) n++;
+      if (r.coll === "tasks" && !OFF.has("lists") && d.list !== "grocery" && !d.done && isDate(d.due) && d.due < T) n++;
+      else if (r.coll === "bills" && !OFF.has("bills") && isDate(d.due) && d.due < T) n++;
       else if (r.coll === "notes" && d.by && d.by !== userId && !(d.likes && d.likes[userId]) && Date.now() - Date.parse(d.at) < 3 * 864e5) n++;
     }
     badgeCache.set(userId, n);
@@ -276,7 +277,7 @@ async function runAutopay(household: string, T: string, bills: Doc[]) {
 
 // ---------- timed reminders ----------
 async function tick() {
-  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind,solo");
+  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind,solo,features");
   let sent = 0;
   for (const hh of hhs ?? []) {
     // One home with bad data (an unknown time zone, an odd record) must not stop the others.
@@ -291,13 +292,16 @@ async function tick() {
       const { data: rows } = await admin.from("docs").select("coll,path,data").eq("household", hh.id)
         .in("coll", ["events", "tasks", "bills", "mallie", "checkins"]);
       const by = (c: string) => (rows ?? []).filter((r) => r.coll === c).map((r) => ({ id: r.path.split("/").pop(), ...r.data }));
-      const events = by("events"), tasks = by("tasks"), bills = by("bills"), checkins = by("checkins");
+      const events = by("events"), checkins = by("checkins"), allBills = by("bills");
+      // sections the home turned off (feature switches) send no alerts; their data is kept
+      const OFF = new Set<string>(Array.isArray(hh.features) ? hh.features : []);
+      const tasks = OFF.has("lists") ? [] : by("tasks"), bills = OFF.has("bills") ? [] : allBills;
       const pet = (rows ?? []).find((r) => r.path === `mallie/${T}`)?.data ?? {};
       const key = (k: string) => `${hh.id}:${k}:${T}`;
       // Each home has its own pet (or none). Only dogs get walk reminders.
       const PET = hh.has_pet === false ? "" : (hh.pet_name || "Your pet");
       const DOG = (hh.pet_kind || "dog") === "dog";
-      await runAutopay(hh.id, T, bills);
+      await runAutopay(hh.id, T, allBills);
       let weather: { text: string; rainyEvening: boolean } | null | undefined;
       const getWeather = async () => {
         if (weather === undefined) weather = hh.lat != null && hh.lon != null ? await weatherLine(hh.lat, hh.lon, tz) : null;

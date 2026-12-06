@@ -633,6 +633,13 @@ select.tsel:disabled{opacity:.45}
 .auth-step .auth-sub{margin:0}
 .auth .center{text-align:center}
 .auth .linkbtn{display:inline;padding:0;font-size:inherit}
+.pick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-align:left;font:inherit;cursor:pointer;min-height:110px}
+.pick .pick-ic{width:24px;height:24px;color:var(--accent);margin-bottom:6px}.pick .pick-ic svg{width:24px;height:24px}
+.pick b{font-size:16px}.pick small{font-size:13px;color:var(--muted)}
+.pick.on{border:2px solid var(--accent);background:var(--accent-soft);padding:13px}
+.pick.on::after{content:"";position:absolute;top:10px;right:10px;width:22px;height:22px;border-radius:50%;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12l4 4 8-8'/%3E%3C/svg%3E") center/14px no-repeat}
+.pick:disabled{opacity:.55;cursor:default}
 .a2hs{position:fixed;inset:0;z-index:60;background:rgba(10,20,18,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px 16px calc(84px + env(safe-area-inset-bottom,0px))}
 .a2hs-card{width:100%;max-width:420px;background:var(--surface);color:var(--ink);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 40px rgba(0,0,0,.25)}
 .a2hs-card h2{margin:0;font-family:var(--font-display);font-size:21px;line-height:1.25}
@@ -859,10 +866,10 @@ function agenda(from,to,opts={}){
   const out=[];
   for(const e of S.events){ if(!isDate(e.date)) continue; if(opts.noWork&&e.kind==='work') continue;
     for(const d of eventDates(e,from,to)) out.push({type:'event',date:d,e,sort:d+'1'+(e.time||'99:99')}); }
-  for(const b of S.bills){ if(!isDate(b.due)) continue;
+  if(featOn('bills')) for(const b of S.bills){ if(!isDate(b.due)) continue;
     const start=from<b.due?b.due:from;
     for(const d of between(b.anchor||b.due,b.repeat||'none',start,to)) if(d>=b.due) out.push({type:'bill',date:d,b,current:d===b.due,sort:d+'2'}); }
-  for(const t of S.tasks){ if(t.list==='grocery'||t.done||!isDate(t.due)) continue;
+  if(featOn('lists')) for(const t of S.tasks){ if(t.list==='grocery'||t.done||!isDate(t.due)) continue;
     if(t.due>=from&&t.due<=to) out.push({type:'task',date:t.due,t,sort:t.due+'0'}); }
   return out.sort((a,b)=>a.sort<b.sort?-1:a.sort>b.sort?1:0);
 }
@@ -1042,8 +1049,8 @@ V.today={
   update(){
     if(JSON.stringify(todayLayout())!==this.key){ go('today'); return; }    // layout changed, maybe on the other phone
     const T=today(), B=this.box;
-    const lateTasks=S.tasks.filter(t=>t.list!=='grocery'&&!t.done&&isDate(t.due)&&t.due<T);
-    const lateBills=S.bills.filter(b=>isDate(b.due)&&b.due<T);
+    const lateTasks=featOn('lists')?S.tasks.filter(t=>t.list!=='grocery'&&!t.done&&isDate(t.due)&&t.due<T):[];
+    const lateBills=featOn('bills')?S.bills.filter(b=>isDate(b.due)&&b.due<T):[];
     const todays=agenda(T,T,{noWork:true});
     if(B.summary){
       const myName=S.me&&S.profiles[S.me]&&S.profiles[S.me].name; this.h1.textContent=myName?`${this.greet}, ${myName.split(' ')[0]}`:this.greet;
@@ -1308,10 +1315,11 @@ V.calendar={
   },
   update(){
     const c=S.cal, T=today();
+    if((S.calFilter==='bills'&&!featOn('bills'))||(S.calFilter==='tasks'&&!featOn('lists'))) S.calFilter='all';
     const setF=f=>{ S.calFilter=f; lsSet(LSP+'calfilter',f); update(); }, setV=v=>{ S.calView=v; lsSet(LSP+'calview',v); update(); };
     this.ctl.replaceChildren(
       h('div',{class:'seg',role:'group','aria-label':'Calendar view'},[['day','Day'],['week','Week'],['month','Month'],['list','List']].map(([k,l])=>h('button',{'aria-pressed':String(S.calView===k),onclick:()=>setV(k)},l))),
-      h('div',{class:'qchips',role:'group','aria-label':'Show'},CAL_FILTERS.map(([k,l])=>h('button',{type:'button','aria-pressed':String(S.calFilter===k),onclick:()=>setF(k)},l))));
+      h('div',{class:'qchips',role:'group','aria-label':'Show'},CAL_FILTERS.filter(([k])=>k==='bills'?featOn('bills'):k==='tasks'?featOn('lists'):true).map(([k,l])=>h('button',{type:'button','aria-pressed':String(S.calFilter===k),onclick:()=>setF(k)},l))));
     const showWork=S.calFilter==='all'||S.calFilter==='work';
     if(S.calView==='week'||S.calView==='day'){
       this.card.className='card'; this.card.style.marginTop='12px';
@@ -1390,9 +1398,11 @@ function workSection(){
 V.lists={
   mount(root){
     root.append(h('div',{class:'hero'},h('h1',{text:'Lists'})));
+    if(!featOn('groceries')) S.listTab='todo'; else if(!featOn('lists')) S.listTab='grocery';
+    const both=featOn('groceries')&&featOn('lists');
     const seg=h('div',{class:'seg',role:'group','aria-label':'List'},
       [['todo','To-do'],['grocery','Groceries']].map(([k,l])=>h('button',{'aria-pressed':String(S.listTab===k),onclick:()=>{S.listTab=k;go('lists');}},l)));
-    const bar=h('div',{class:'toolbar'},seg);
+    const bar=h('div',{class:'toolbar'},both?seg:null);
     if(S.listTab==='todo') bar.append(h('div',{class:'seg',style:'flex:0 0 auto;min-width:0'},
       [['all','Everyone'],['mine','Mine']].map(([k,l])=>h('button',{'aria-pressed':String(S.listFilter===k),onclick:()=>{S.listFilter=k;go('lists');}},l))));
     root.append(bar);
@@ -1717,6 +1727,20 @@ function openTheme(){
     h('p',{class:'hint',text:'Only changes how Homebase looks on this phone. Your partner keeps their own pick.'})),
     h('div',{style:'height:calc(12px + env(safe-area-inset-bottom,0px))'}));
 }
+function openFeatures(){
+  if(!S.canWrite||!window.homebase){ toast('Sign in to make changes.'); return; }
+  const hb=window.homebase, off=new Set(FEAT_OFF); let pet=HAS_PET;
+  const row=(k,t,d)=>{ const id='ft-'+k, cb=h('input',{type:'checkbox',class:'switch',id});
+    cb.checked=k==='pet'?pet:!off.has(k);
+    cb.addEventListener('change',()=>{ if(k==='pet'){ if(cb.checked&&!(HOME&&HOME.pet_name)){ cb.checked=false; toast("Add your pet's name under Pet first."); return; } pet=cb.checked; } else if(cb.checked) off.delete(k); else off.add(k); });
+    return h('label',{class:'field-toggle',for:id},h('span',null,h('b',{style:'display:block;font-weight:600',text:t}),h('span',{class:'hint',text:d})),cb); };
+  const always=h('div',{class:'field-toggle',style:'opacity:.6'},h('span',null,h('b',{style:'display:block;font-weight:600',text:'Calendar'}),h('span',{class:'hint',text:'Always on'})),h('input',{type:'checkbox',class:'switch',checked:true,disabled:true,'aria-label':'Calendar, always on'}));
+  const save=h('button',{class:'btn primary',type:'button',onclick:async()=>{ save.disabled=true;
+    try{ const info=await hb.home.update({features:[...off],has_pet:pet}); applyHome(info||{...HOME,features:[...off],has_pet:pet}); closeSheet(); toast('Saved'); go(S.tab); }catch(e){ toast(errText(e)); save.disabled=false; } }},'Save');
+  shell('Customize Homebase',h('div',{style:'display:flex;flex-direction:column;gap:8px'},
+    h('p',{class:'hint',style:'margin:0 0 6px',text:'For everyone in your home. Turning something off hides its tab, Today cards and alerts. Nothing is deleted; turn it back on any time.'}),
+    always,...FEATURES.map(([k,t,d])=>row(k,t,d))),h('div',{class:'sheet-foot'},h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Cancel'),save));
+}
 /* ---------- Home & account: people, invite code, password resets, pet, host tools ---------- */
 async function openHome(){
   const hb=window.homebase; if(!hb||!hb.home) return;
@@ -1773,6 +1797,7 @@ async function openHome(){
   const petSave=h('button',{class:'btn small primary',type:'button',onclick:async()=>{
     if(hasPet.checked&&!petName.value.trim()){ toast("Add your pet's name."); return; } petSave.disabled=true;
     try{ await hb.home.update({has_pet:hasPet.checked,pet_name:petName.value.trim(),pet_kind:kind}); location.reload(); }catch(e){ toast(errText(e)); petSave.disabled=false; } }},'Save');
+  box.append(group('Customize Homebase',h('p',{class:'hint',style:'margin:0',text:'Turn off what your home doesn\'t use. It hides the tab and Today cards; nothing is deleted.'}),h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:openFeatures},'Choose what shows'))));
   box.append(group('Pet',h('label',{class:'field-toggle',for:'home-pet'},h('span',{style:'font-weight:500',text:'We have a pet'}),hasPet),petBox,h('div',{class:'btn-row'},petSave)));
 
   // the person who runs this Homebase
@@ -1836,10 +1861,16 @@ function openFeedback(page){
 }
 /* ---------- the pet: each home names its own, or has none ---------- */
 let PET='your pet', HAS_PET=true, PET_DOG=true, PET_PHOTO='', HOME=null;
-function applyHome(x){ if(!x) return; HOME=x; HAS_PET=x.has_pet!==false; PET=(HAS_PET&&x.pet_name)||'your pet'; PET_DOG=(x.pet_kind||'dog')==='dog';
+let FEAT_OFF=new Set();
+function applyHome(x){ if(!x) return; HOME=x; FEAT_OFF=new Set(Array.isArray(x.features)?x.features:[]); HAS_PET=x.has_pet!==false; PET=(HAS_PET&&x.pet_name)||'your pet'; PET_DOG=(x.pet_kind||'dog')==='dog';
   PET_PHOTO=''; }
 applyHome(window.homebase&&window.homebase.home&&window.homebase.home.current());
 const lightsOn=()=>!HOME||!!HOME.lights_mode;
+/* FEATURE SWITCHES: each home turns whole sections off; their data is kept. The pet follows "We have a pet". */
+const FEATURES=[['lists','To-do and chores','Tasks and repeating jobs','list'],['groceries','Groceries','Learns your usuals','cart'],['bills','Bills','Due dates, autopay','bill'],
+  ['pet','Pet','Walks and feedings','paw'],['lights','Lights','Govee, LIFX, Hue, Alexa','bulb']];
+const featOn=f=>f==='pet'?HAS_PET:!FEAT_OFF.has(f);
+const tabOn=k=>k==='lists'?featOn('lists')||featOn('groceries'):k==='bills'||k==='lights'?featOn(k):true;
 /** "Just me": a home for one person, so partner things (date nights, check-ins, notes for each other, invites) are hidden. */
 const SOLO=()=>!!(HOME&&HOME.solo);
 /** The pet's photo, or a letter in a circle until someone adds one. */
@@ -2257,7 +2288,7 @@ let lastBadge=-1;
 function updateBadge(){
   if(!S.me||!('setAppBadge' in navigator)) return;
   const T=today();
-  const late=S.tasks.filter(t=>t.list!=='grocery'&&!t.done&&isDate(t.due)&&t.due<T).length+S.bills.filter(b=>isDate(b.due)&&b.due<T).length;
+  const late=(featOn('lists')?S.tasks.filter(t=>t.list!=='grocery'&&!t.done&&isDate(t.due)&&t.due<T).length:0)+(featOn('bills')?S.bills.filter(b=>isDate(b.due)&&b.due<T).length:0);
   const fresh=S.notes.filter(n=>n.by&&n.by!==S.me&&!(n.likes&&n.likes[S.me])&&Date.now()-Date.parse(n.at)<3*864e5).length;
   const n=late+fresh; if(n===lastBadge) return; lastBadge=n;
   try{ const r=n?navigator.setAppBadge(n):navigator.clearAppBadge(); if(r&&r.catch) r.catch(()=>{}); }catch(e){ /* not supported here */ }
@@ -2676,11 +2707,11 @@ function fabAction(){
     {label:'Date idea',desc:'Save it to the jar for later',icon:'spark',cls:'heart',fn:()=>openIdea()},
     {label:'Private note',desc:'Gift ideas only you can see',icon:'lock',cls:'heart',fn:()=>openPrivate()}]);
   chooser('Add',[
-    {label:'Task',desc:'A to-do or repeating chore',icon:'list',fn:()=>openTask(null,{list:'todo'})},
+    featOn('lists')?{label:'Task',desc:'A to-do or repeating chore',icon:'list',fn:()=>openTask(null,{list:'todo'})}:null,
     {label:'Event',desc:'Appointment or plan on the calendar',icon:'cal',fn:()=>openEvent()},
     {label:'Work schedule',desc:'Regular shifts, or import a photo from the Calendar tab',icon:'brief',cls:'work',fn:()=>openWork()},
-    {label:'Bill',desc:'Tracks due dates and rolls forward',icon:'bill',cls:'bill',fn:()=>openBill()},
-    {label:'Groceries',desc:'Add to the shared shopping list',icon:'check',fn:()=>openTask(null,{list:'grocery'})}]);
+    featOn('bills')?{label:'Bill',desc:'Tracks due dates and rolls forward',icon:'bill',cls:'bill',fn:()=>openBill()}:null,
+    featOn('groceries')?{label:'Groceries',desc:'Add to the shared shopping list',icon:'check',fn:()=>openTask(null,{list:'grocery'})}:null].filter(Boolean));
 }
 
 /* LIGHTS: each home's own Govee and LIFX lights and Alexa routine buttons, room by room.
@@ -3119,7 +3150,7 @@ function openLightsConnect(which){
 
 /* ---------- shell rendering ---------- */
 const TABS=[['today','Today','home'],['calendar','Calendar','cal'],['lists','Lists','list'],['bills','Bills','bill'],['lights','Lights','bulb'],['us','Us','heart']];
-function renderTabs(){ $('tabs').replaceChildren(...TABS.map(([k,l,ic])=>[k,k==='us'&&SOLO()?'Me':l,ic]).map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l))); }
+function renderTabs(){ $('tabs').replaceChildren(...TABS.filter(([k])=>tabOn(k)).map(([k,l,ic])=>[k,k==='us'&&SOLO()?'Me':l,ic]).map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l))); }
 function renderBanner(){
   const w=$('bannerWrap'); w.replaceChildren(); let msg='';
   if(window.homebase&&window.homebase.isOffline()) msg="You're offline. Showing your last saved copy; changes need a connection.";
@@ -3138,7 +3169,7 @@ function renderFaces(){
   $('faces').replaceChildren(...faces);
 }
 function go(tab){
-  if(!V[tab]) tab='today';
+  if(!V[tab]||!tabOn(tab)) tab='today';
   S.tab=tab; const main=$('main'); main.replaceChildren(); 
   if(tab!=='lights') V.lights.hide();
   V[tab].mount(main);

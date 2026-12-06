@@ -1009,3 +1009,11 @@ revoke execute on function public.check_household_tz() from public, anon, authen
 drop trigger if exists household_tz_valid on public.households;
 create trigger household_tz_valid before insert or update of tz on public.households
   for each row execute function public.check_household_tz();
+
+-- ---------- feature switches (added 2026-12-06) ----------
+-- Sections a home turned off: their tab, Today cards and alerts are hidden; the data is kept. The pet follows has_pet.
+alter table public.households add column if not exists features text[] not null default '{}';
+alter table public.households drop constraint if exists households_features_ok;
+alter table public.households add constraint households_features_ok
+  check (features <@ array['lists', 'groceries', 'bills', 'lights']::text[]);
+grant update (features) on public.households to authenticated;
