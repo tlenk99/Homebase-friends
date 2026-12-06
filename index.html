@@ -1741,6 +1741,29 @@ function openFeatures(){
     h('p',{class:'hint',style:'margin:0 0 6px',text:'For everyone in your home. Turning something off hides its tab, Today cards and alerts. Nothing is deleted; turn it back on any time.'}),
     always,...FEATURES.map(([k,t,d])=>row(k,t,d))),h('div',{class:'sheet-foot'},h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Cancel'),save));
 }
+/* WHAT'S NEW: after an update people will notice, a short sheet shows once on each phone; past updates stay in Home & account. */
+const NEWS=[
+  {v:'2026-12-06',date:'December 6, 2026',title:'New this week',items:[['bulb','Light routines: one tap sets several lights at once (Govee, LIFX and Hue together) or starts an Alexa routine. Add a timer to turn them off later. Find them at the top of Lights.'],
+    ['cal','Week and Day views in Calendar: see each day\'s shifts and plans as blocks, and tap a day for its timeline. Filter by person.'],
+    ['upload','Import a work schedule again: pick a photo or screenshot of your schedule and tick the shifts to add. The photo stays on your phone.'],
+    ['spark','Customize Homebase: turn off what your home doesn\'t use (Home & account, Customize Homebase). Nothing is deleted.']]},
+];
+function newsBody(n){ return h('div',{style:'display:flex;flex-direction:column;gap:12px'},
+  h('p',{class:'hint',style:'margin:0',text:n.date}),
+  ...n.items.map(([ic,t])=>h('div',{class:'row',style:'padding:0;align-items:flex-start;gap:12px'},h('span',{class:'lead event'},icon(ic)),(()=>{ const i=t.indexOf(': '); return h('span',{style:'flex:1;font-size:15px;line-height:1.45'},i>0?h('b',{style:'display:block;font-size:16px',text:t.slice(0,i)}):null,i>0?t[i+2].toUpperCase()+t.slice(i+3):t); })()))); }
+async function maybeShowNews(){
+  const latest=NEWS[0]; if(!latest) return;
+  let seen=''; try{ seen=localStorage.getItem(LSP+'seen-news')||''; }catch(e){ return; }
+  if(seen>=latest.v) return;
+  try{ const sess=window.homebase&&window.homebase.client&&(await window.homebase.client.auth.getSession()).data.session; const made=sess&&sess.user&&sess.user.created_at; if(made&&made.slice(0,10)>=latest.v){ localStorage.setItem(LSP+'seen-news',latest.v); return; } }catch(e){}
+  if(document.querySelector('.sheet')) { setTimeout(maybeShowNews,4000); return; }
+  const done=()=>{ try{ localStorage.setItem(LSP+'seen-news',latest.v); }catch(e){} closeSheet(); };
+  shell("What's new",newsBody(latest),h('div',{class:'sheet-foot'},h('button',{class:'btn primary',type:'button',style:'flex:1',onclick:done},'Got it')));
+  try{ localStorage.setItem(LSP+'seen-news',latest.v); }catch(e){}
+}
+function openNews(){
+  shell("What's new",h('div',{style:'display:flex;flex-direction:column;gap:18px'},...NEWS.map(n=>h('div',null,h('h3',{style:'margin:0 0 8px',text:n.title}),newsBody(n)))));
+}
 /* ---------- Home & account: people, invite code, password resets, pet, host tools ---------- */
 async function openHome(){
   const hb=window.homebase; if(!hb||!hb.home) return;
@@ -1797,6 +1820,7 @@ async function openHome(){
   const petSave=h('button',{class:'btn small primary',type:'button',onclick:async()=>{
     if(hasPet.checked&&!petName.value.trim()){ toast("Add your pet's name."); return; } petSave.disabled=true;
     try{ await hb.home.update({has_pet:hasPet.checked,pet_name:petName.value.trim(),pet_kind:kind}); location.reload(); }catch(e){ toast(errText(e)); petSave.disabled=false; } }},'Save');
+  box.append(group("What's new",h('p',{class:'hint',style:'margin:0',text:'Everything that changed in recent updates.'}),h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:openNews},'See updates'))));
   box.append(group('Customize Homebase',h('p',{class:'hint',style:'margin:0',text:'Turn off what your home doesn\'t use. It hides the tab and Today cards; nothing is deleted.'}),h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:openFeatures},'Choose what shows'))));
   box.append(group('Pet',h('label',{class:'field-toggle',for:'home-pet'},h('span',{style:'font-weight:500',text:'We have a pet'}),hasPet),petBox,h('div',{class:'btn-row'},petSave)));
 
@@ -3211,6 +3235,7 @@ async function boot(){
   const initial=location.hash.slice(1);
   S.tab=V[initial]?initial:'today';
   go(S.tab);
+  setTimeout(maybeShowNews,1500);
   window.addEventListener('hashchange',()=>{const t=location.hash.slice(1); if(V[t]&&t!==S.tab) go(t);});
 
   [db,user,sample]=await Promise.all([use('db'),use('user'),use('sample')]);
