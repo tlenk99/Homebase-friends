@@ -46,6 +46,7 @@ Phone mockups for these were made on 2026-12-06 and approved by the owner for th
 | 2026-12-06 | **First-time setup: "What do you want Homebase for?"** | A setup step after "Who is this home for?" and the home name: tiles for Calendar (always on, locked), To-do and chores, Groceries, Bills, Pet, Lights, Air conditioning, Home care, Habits and mood (and, in couple homes, notes, date nights and check-ins). Only the picks are switched on. Nothing but Calendar is preselected. Pet replaces today's "We have a pet" switch. Built on **Feature switches**. |
 | 2026-12-06 | **First-time setup: Get started checklist** | The top card on Today until it's finished: Add to Home Screen (already ticked), Turn on alerts, Add your first event (quick add opens with "Dinner Friday at 7" as a hint), then one step per pick, tagged "You picked this" (Connect your lights, Connect your AC, Add a chore, Add your pet, Add a bill…), plus Invite your partner in couple homes. Each step opens the screen that does it and ticks itself off when it's actually done. **Owner's change (2026-12-06): no waiting days for advanced features** — anything picked in setup, like lights, is on the first-day checklist. When the list is done: a short celebration, then **More you can do** (unpicked sections plus Siri, the iPhone Calendar feed, Customize Today). Existing homes don't get the checklist. |
 | 2026-12-06 | **First-time setup: tips and Help & setup** | The first time a person opens a tab, the screen dims except one control, with one sentence about it; at most two tips per tab, each shown once per person (tapping outside dismisses). A **Help & setup** group at the top of Home & account: How to set up (the video), the Get started checklist, More you can do, Show tips again. **Not specified yet:** the exact tip text for each tab. |
+| 2026-12-06 | **What's new after each update** | Current users can always see what changed. After an update that changes anything people see, the next time each person opens the app a short **What's new** sheet appears once: the date, a heading, one plain line per change (new features first, then fixes), an optional small picture, and **Got it**. Past updates are listed in Home & account → Help & setup → **What's new**, newest first. The demo shows it too. Entries are written in everyday words when the update ships (see "How we work"). Build it with or right after the first-time setup items, so every later update uses it. **Not specified yet:** whether tiny fixes get an entry or are bundled into the next one. |
 
 ## Proposed, not approved (raised in conversation)
 
@@ -76,6 +77,13 @@ Added 2026-12-06 from the market scan; not added to the plan.
 
 - A "got home safe" check-in that texts a friend: texts cost money, and it raises privacy questions.
 - Roommate bill splitting: a different kind of home from the one Homebase is built for.
+
+## How we work
+
+Added 2026-12-06 at the owner's request. These apply to every future change.
+
+- **Every new idea gets a picture on the owner's admin dashboard.** Whenever an idea is added to this roadmap (planned or proposed), a mockup picture of it in the app's look is made and added to the Ideas tab of the owner's Homebase admin dashboard (a Claude artifact, not in the repo) in the same step.
+- **Every update users can see gets a "What's new" entry.** When a change that people will notice ships, it gets a short, plain-words entry for the in-app What's new list (once that feature is built), and a row in the Shipped table above.
 
 ## Not on any list
 
