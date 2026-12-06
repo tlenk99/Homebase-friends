@@ -201,7 +201,7 @@ function showNoHome() {
           } catch (e) { /* weather search is optional */ }
         }, 350);
       });
-      let solo = false;
+      let solo = null;   // nothing picked yet: people choose "Me and a partner" or "Just me" themselves
       const whoRow = el('div', { class: 'seg', role: 'group', 'aria-label': 'Who is this home for' });
       const paintWho = () => whoRow.replaceChildren(...[[false, 'Me and a partner'], [true, 'Just me']].map(([k, l]) =>
         el('button', { type: 'button', class: k === solo ? 'on' : '', 'aria-pressed': k === solo ? 'true' : 'false', text: l, onclick: () => { solo = k; paintWho(); } })));
@@ -224,6 +224,7 @@ function showNoHome() {
           ev.preventDefault(); err.textContent = ''; btn.disabled = true;
           try {
             if (!name.value.trim()) throw new Error('Add your first name.');
+            if (solo === null) throw new Error('Choose who this home is for: "Me and a partner" or "Just me".');
             if (hasPet.checked && !petName.value.trim()) throw new Error('Add your pet\'s name, or turn the pet switch off.');
             if (!loc && city.value.trim().length >= 3) { try { loc = (await weather.search(city.value.trim()))[0] || null; } catch (e) { /* optional */ } }
             const { data, error } = await sb.rpc('create_home', { p_home: home.value.trim(), p_name: name.value.trim(), p_has_pet: hasPet.checked,
