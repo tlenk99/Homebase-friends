@@ -6,7 +6,7 @@ Status: written 2026-12-05. Every item has a date: when it shipped (from git), o
 
 | Shipped | Commit | What |
 |---|---|---|
-| 2026-12-06 | (this commit) | Setup: people must pick "Me and a partner" or "Just me"; nothing is preselected (a friend meant Just me but kept the default) |
+| 2026-12-06 | 1e93cfa | Setup: people must pick "Me and a partner" or "Just me"; nothing is preselected (a friend meant Just me but kept the default) |
 | 2026-12-05 | 4a2cf96 | Review fixes: the last person can leave a home again; one home can't stop everyone's timed alerts; alerts only go to people in that home; other homes' live deletes are ignored; photos limited to pictures of 5 MB or less; the unused every-minute lights job removed and the run log trimmed; only the very first account can become host; unknown time zones ignored |
 | 2026-12-05 | 28dfe97 | As-built spec, design and roadmap docs; five review agents |
 | 2026-12-04 | 2c7d59a | Function grants tightened after Supabase's security check |
