@@ -659,6 +659,17 @@ select.tsel:disabled{opacity:.45}
   padding:max(24px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .auth-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px}
 .auth-brand{display:flex;align-items:center;gap:12px}
+.vid-card{display:flex;flex-direction:column;width:100%;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.vid-thumb{position:relative;display:block;height:132px;overflow:hidden;background:#efe9df}
+.vid-thumb img{width:100%;height:100%;object-fit:cover;object-position:50% 22%;display:block}
+.vid-play{position:absolute;left:10px;bottom:10px;width:44px;height:44px;border-radius:50%;background:rgba(14,116,105,.92);box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.vid-play::after{content:"";position:absolute;left:17px;top:13px;border-style:solid;border-width:9px 0 9px 14px;border-color:transparent transparent transparent #fff}
+.vid-len{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;border-radius:6px;padding:2px 7px}
+.vid-txt{display:flex;flex-direction:column;gap:2px;padding:10px 14px 12px}
+.vid-txt span{color:var(--muted);font-size:14px}
+.hb-video{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 52px) 12px calc(env(safe-area-inset-bottom,0px) + 12px)}
+.hb-video video{max-width:100%;max-height:100%;border-radius:14px;background:#000}
+.hb-video-x{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);right:14px;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer}
 .auth-brand img{border-radius:14px}
 .auth-brand h1{margin:0;font-family:var(--font-display);font-size:30px;letter-spacing:-.02em}
 .auth-sub{margin:0;color:var(--muted)}
@@ -1963,6 +1974,7 @@ async function openHome(){
   { const n=gsSteps(), d=n.filter(x=>x.done).length;
     const hrow=(ic,t,sub,fn)=>h('button',{type:'button',style:'display:flex;align-items:center;gap:12px;width:100%;padding:8px 0;background:none;border:0;text-align:left;font:inherit;color:inherit',onclick:fn},h('span',{class:'lead event'},icon(ic)),h('span',{style:'flex:1'},h('b',{style:'display:block',text:t}),h('span',{class:'hint',text:sub})),h('span',{class:'hint',text:'›'}));
     box.append(group('Help & setup',
+      hrow('spark','How to set up','The 90-second video',()=>{ closeSheet(); window.homebase&&window.homebase.video&&window.homebase.video(); }),
       hrow('check','Get started checklist',`${d} of ${n.length} done · show it on Today`,()=>{ lsSet(LSP+'gs','show'); closeSheet(); go('today'); }),
       hrow('spark','More you can do','Siri, iPhone Calendar and more',()=>{ closeSheet(); shell('More you can do',moreYouCanDo()); }),
       hrow('repeat','Show tips again',"Replays each tab's first-visit tip",()=>{ try{ localStorage.removeItem(LSP+'tips'); }catch(e){} S.tipsAgain=true; closeSheet(); toast('Tips will show as you visit each tab'); }),

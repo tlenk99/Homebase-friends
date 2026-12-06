@@ -43,6 +43,26 @@ function brand() {
     el('h1', { text: 'Homebase' }));
 }
 
+/* ---------- the getting-started video (kept in the app's own files) ---------- */
+function showVideo() {
+  if (document.getElementById('hb-video')) return;
+  const v = el('video', { src: 'video/getting-started.mp4', poster: 'video/getting-started.jpg', controls: true, playsinline: true, autoplay: true, preload: 'auto' });
+  v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+  const close = () => { try { v.pause(); } catch (e) { /* fine */ } wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const wrap = el('div', { class: 'hb-video', id: 'hb-video', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'How Homebase works' },
+    el('button', { class: 'hb-video-x', type: 'button', 'aria-label': 'Close video', text: '\u2715', onclick: close }), v);
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  document.addEventListener('keydown', onKey);
+  document.body.append(wrap);
+  v.play().catch(() => { /* they can tap play */ });
+}
+function videoCard() {
+  return el('button', { class: 'vid-card', type: 'button', onclick: showVideo },
+    el('span', { class: 'vid-thumb' }, el('img', { src: 'video/getting-started.jpg', alt: '' }), el('span', { class: 'vid-play', 'aria-hidden': 'true' }), el('span', { class: 'vid-len', text: '1:29' })),
+    el('span', { class: 'vid-txt' }, el('b', { text: 'Watch how it works' }), el('span', { text: 'Making a home, adding it to your phone, and your first day' })));
+}
+
 /* ---------- welcome, sign in, create an account ---------- */
 // What a new person said they're here to do: start a new home or join their partner's.
 const INTENT_KEY = NS + 'intent';
@@ -66,6 +86,7 @@ function showSignIn(message) {
       if (mode === 'welcome') {
         s.replaceChildren(el('div', { class: 'auth-card' }, brand(),
           el('p', { class: 'auth-sub', text: 'One place for the two of you: calendar, lists, bills, notes, date nights and more.' }),
+          videoCard(),
           el('button', { class: 'btn primary big', type: 'button', text: 'Start a new home', onclick: () => { setIntent('new'); mode = 'up'; render(); } }),
           el('button', { class: 'btn big', type: 'button', text: 'Join my partner with a code', onclick: () => { setIntent('join'); mode = 'up'; render(); } }),
           el('p', { class: 'auth-sub center' }, 'Already have an account? ', el('button', { class: 'linkbtn', type: 'button', text: 'Sign in', onclick: () => { mode = 'in'; render(); } })),
@@ -915,5 +936,5 @@ const home = {
 /* ---------- what the app sees ---------- */
 const spaces = { db, user, sample: CFG.aiEnabled ? sample : null };
 window.claude = Object.freeze({ use: name => ready.then(() => spaces[name] || null) });
-window.homebase = Object.freeze({ push, photos, links, weather, home, signOut: () => sb.auth.signOut(), isStandalone, client: sb, isOffline: () => offline, ready });
+window.homebase = Object.freeze({ push, photos, links, weather, home, signOut: () => sb.auth.signOut(), isStandalone, client: sb, isOffline: () => offline, ready, video: showVideo });
 })();
