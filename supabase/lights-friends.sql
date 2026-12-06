@@ -78,3 +78,49 @@ create trigger fl_forget_home after delete on public.households for each row exe
 -- the 3D home on the Lights tab: where each room and light sits (saved by the lights function)
 alter table public.fl_sync add column if not exists layout jsonb;
 alter table public.fl_sync add column if not exists plan_image text;   -- a small copy of the floor plan picture
+
+-- ---------- light routines (added 2026-12-06) ----------
+-- Tiles on the Lights tab. "lights" routines set the lights they name (on or off, brightness, colour) and can
+-- turn them off after auto_off minutes; "alexa" routines open a trigger link kept in the vault as
+-- "light:<household>:alexa:<id>". Everyone in a home can make, change and run them, through the lights function.
+create table if not exists public.fl_routines (
+  household uuid not null references public.households(id) on delete cascade,
+  id text not null,
+  name text not null,
+  icon text not null default 'sparkle',
+  action text not null default 'lights' check (action in ('lights', 'alexa')),
+  lights jsonb not null default '{}'::jsonb,      -- { "<light id>": { on, brightness?, color? } }
+  auto_off int not null default 0 check (auto_off between 0 and 720),
+  off_at timestamptz,                            -- when the timer turns them off (null: no timer running)
+  matching boolean,                              -- did the lights look like the routine at the last check
+  misses int not null default 0,                 -- readings in a row that didn't (2 stops the timer)
+  sort int not null default 0,
+  created_at timestamptz not null default now(),
+  primary key (household, id)
+);
+create index if not exists fl_routines_timer on public.fl_routines (off_at) where off_at is not null;
+alter table public.fl_routines enable row level security;
+drop policy if exists fl_routines_read on public.fl_routines;
+create policy fl_routines_read on public.fl_routines for select using (household = public.my_household());
+revoke all on public.fl_routines from anon, authenticated;
+grant select on public.fl_routines to authenticated;
+grant all on public.fl_routines to service_role;
+
+-- Once a minute, but it only calls the lights function while some home has a routine timer running,
+-- so homes without timers cost nothing.
+create or replace function public.fl_lights_tick() returns void
+language plpgsql security definer set search_path = public as $$
+declare u text; s text;
+begin
+  if not exists (select 1 from public.fl_routines where off_at is not null) then return; end if;
+  select decrypted_secret into u from vault.decrypted_secrets where name = 'notify_url';
+  select decrypted_secret into s from vault.decrypted_secrets where name = 'cron_secret';
+  if u is not null and s is not null then
+    perform net.http_post(url := replace(u, '/functions/v1/notify', '/functions/v1/lights'), timeout_milliseconds := 30000,
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', s),
+      body := '{"type":"tick"}'::jsonb);
+  end if;
+end $$;
+revoke execute on function public.fl_lights_tick() from public, anon, authenticated;
+select cron.unschedule('fl-lights-tick') where exists (select 1 from cron.job where jobname = 'fl-lights-tick');
+select cron.schedule('fl-lights-tick', '* * * * *', $$ select public.fl_lights_tick() $$);

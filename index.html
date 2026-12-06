@@ -175,6 +175,30 @@ button{cursor:pointer}
 .lt-buttons{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-top:1px solid var(--line)}
 .lt-buttons:first-child{border-top:0}
 /* the 3D home (home3d.js) */
+.rt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rt{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:92px;padding:12px 6px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;text-align:center;cursor:pointer}
+.rt svg{width:26px;height:26px;color:var(--accent)}
+.rt b{font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+.rt small{font-size:12px;color:var(--muted)}
+.rt.run{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.rt.run svg,.rt.run small{color:var(--accent-ink)}
+.rt.new{border-style:dashed;background:transparent;color:var(--accent)}
+.rt.new small{color:var(--accent)}
+.rt .tag{position:absolute;top:6px;right:6px;font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.rt.edit{outline:2px dashed var(--accent);outline-offset:-4px}
+.rt:disabled{opacity:.6}
+.rt-say{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--accent-soft);font-size:14px}
+.rt-say svg{width:18px;height:18px;flex:none;margin-top:2px;color:var(--accent)}
+.rt-icons{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.rt-icons button{flex:none;width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);display:grid;place-items:center;padding:0}
+.rt-icons button svg{width:22px;height:22px}
+.rt-icons button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.rt-lights{display:flex;flex-direction:column}
+.rt-lights label{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer}
+.rt-lights label:first-child{border-top:0}
+.rt-lights input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+.rt-lights .lt-dot{flex:none}
+.rt-lights span.d{color:var(--muted);font-size:14px}
 .lt-viewbar{display:flex;gap:10px;align-items:center;margin:4px 0 12px}
 .lt-viewbar .seg{flex:1}
 .h3d{isolation:isolate;position:relative;aspect-ratio:1/1.08;max-height:64vh;min-height:300px;width:100%;border-radius:var(--radius,18px);overflow:hidden;background:var(--surface-2);touch-action:none;user-select:none;-webkit-user-select:none;border:1px solid var(--line)}
@@ -666,6 +690,16 @@ const ICONS = {
   rain:'<path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 6.1 4.5 4.5 0 0 0 7 15z"/><path d="m8 18-1 3M12 18l-1 3M16 18l-1 3"/>',
   storm:'<path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 6.1 4.5 4.5 0 0 0 7 15z"/><path d="m12 15-2 3.5h4L12 22"/>',
   snow:'<path d="M7 15h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 6.1 4.5 4.5 0 0 0 7 15z"/><path d="M8 19h.01M12 19h.01M16 19h.01M10 22h.01M14 22h.01"/>',
+  moon:'<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  sofa:'<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 13a2 2 0 0 1 4 0v1h10v-1a2 2 0 0 1 4 0v5H3z"/><path d="M5 18v2M19 18v2"/>',
+  film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  bed:'<path d="M3 19V6M3 14h18v5M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.6"/>',
+  coffee:'<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',
+  book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
+  music:'<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  door:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><path d="M14.5 12h.01"/>',
+  power:'<path d="M12 3v8"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/>',
+  alexa:'<circle cx="12" cy="12" r="8.5"/><path d="M8.5 15.5c1-.8 1.6-2.1 1.6-3.5 0-1.8 1-3.2 2.4-3.2 1.5 0 2.5 1.3 2.5 3v4"/>',
   cake:'<path d="M4 21V12a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9M2 21h20M4 15c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 4 0M12 10V7M12 4.5v.01"/>',
 };
 function icon(name,filled){ const s=document.createElement('span'); s.style.display='contents';
@@ -2533,6 +2567,7 @@ async function lightsCall(body){
   const {data,error}=await hb.client.functions.invoke('lights',{body});
   if(error){ let msg=''; try{ msg=(await error.context.json()).error; }catch(e){} throw new Error(msg||"Couldn't reach your lights. Check your connection and try again."); }
   if(data&&data.error) throw new Error(data.error);
+  if(data&&data.now) LT.skew=Date.parse(data.now)-Date.now();
   return data;
 }
 /* FLOOR PLAN: a picture of the home's plan reshapes the 3D rooms. Claude reads the rooms from it when the
@@ -2636,6 +2671,111 @@ async function afterLightsChange(){
   const hb=window.homebase; try{ applyHome(await hb.home.info()); }catch(e){}
   renderTabs();
 }
+/* ROUTINES: tiles at the top of the Lights tab. "Set my lights" saves how the chosen lights look right now;
+   "Start an Alexa routine" opens a trigger link. Anyone in the home can make and change them. */
+const RT_ICONS=[['sparkle','spark','Sparkle'],['sun','sun','Sun'],['moon','moon','Moon'],['bulb','bulb','Bulb'],['sofa','sofa','Sofa'],['film','film','Movie'],['bed','bed','Bed'],
+  ['coffee','coffee','Coffee'],['book','book','Book'],['music','music','Music'],['door','door','Door'],['home','home','Home'],['power','power','Power'],['alexa','alexa','Alexa']];
+const rtIcon=k=>(RT_ICONS.find(x=>x[0]===k)||RT_ICONS[0])[1];
+const fmtMins=n=>n>=60&&n%60===0?`${n/60} hour${n===60?'':'s'}`:`${n} min`;
+function rtLeft(r){ if(r.action!=='lights'||!r.off_at) return 0; return Math.max(0,Math.ceil((Date.parse(r.off_at)-(Date.now()+(LT.skew||0)))/60000)); }
+const colorName=c=>{ const f=LIGHT_COLORS.find(x=>x[0]===String(c||'').toLowerCase()); return f?f[1].toLowerCase():'color'; };
+const lookText=p=>!p||p.on===false?'off':`${p.brightness||100}%`+(p.color?` · ${colorName(p.color)}`:'');
+function routinesSection(d){
+  const rs=d.routines||[], lights=d.lights||[];
+  if(!rs.length&&!S.canWrite) return null;
+  const grid=h('div',{class:'rt-grid'});
+  rs.forEach(r=>{
+    const left=rtLeft(r);
+    const n=Object.keys(r.lights||{}).filter(id=>lights.some(l=>l.id===id)).length;
+    const sub=left?`Off in ${left} min`:r.action==='alexa'?'Alexa routine':`${n} light${n===1?'':'s'}`;
+    const b=h('button',{type:'button',class:'rt'+(left?' run':'')+(LT.rtEdit?' edit':''),'aria-label':LT.rtEdit?`Change ${r.name}`:left?`${r.name}, off in ${left} minutes. Tap to turn it off now`:`Run ${r.name}`,
+      onclick:async()=>{
+        if(LT.rtEdit){ openRoutine(r); return; }
+        b.disabled=true;
+        try{
+          const res=await lightsCall({action:left?'routine_off':'routine_run',id:r.id}); if(res&&res.lights) LT.data=res;
+          if(res.errors&&res.errors.length) toast(res.errors[0]);
+          else toast(left?`${r.name} off`:r.action==='alexa'?`Alexa is starting ${r.name}`:r.auto_off?`${r.name} on. Off in ${fmtMins(r.auto_off)}`:`${r.name} on`);
+        }catch(e){ toast(e.message); }
+        b.disabled=false; V.lights.paint(); },
+      oncontextmenu:e=>{ e.preventDefault(); if(S.canWrite) openRoutine(r); }},
+      r.action==='alexa'?h('span',{class:'tag'},'ALEXA'):null,icon(rtIcon(r.icon)),h('b',{text:r.name}),h('small',{text:sub}));
+    grid.append(b);
+  });
+  if(S.canWrite&&rs.length<24&&!LT.rtEdit) grid.append(h('button',{type:'button',class:'rt new',onclick:()=>openRoutine(null)},icon('plus'),h('b',{text:'New'}),h('small',{text:'routine'})));
+  const offName=(rs.find(r=>r.action==='lights')||{}).name;
+  const body=h('div',null,grid,rs.length?h('div',{class:'rt-say'},icon('chat'),h('span',null,'Say ',h('b',{text:'"Update Homebase"'}),' to Siri, then ',h('b',{text:`"${rs[0].name}"`}),' to run one',
+    offName?h('span',null,', or ',h('b',{text:`"turn off ${offName}"`})):null,'.')):
+    h('p',{class:'hint',style:'margin:8px 2px 0',text:'Set several lights at once with one tap, or with Siri. Add a timer to turn them off later.'}));
+  const act=rs.length&&S.canWrite?h('button',{class:'link',type:'button',onclick:()=>{ LT.rtEdit=!LT.rtEdit; V.lights.paint(); }},LT.rtEdit?'Done':'Edit'):null;
+  return section('Routines',body,act);
+}
+function openRoutine(r,start){
+  if(!S.canWrite){ toast('Sign in to make changes.'); return; }
+  const d=LT.data||{}, lights=d.lights||[];
+  const isNew=!r;
+  let does=r?r.action:(start||(lights.length?'lights':'alexa')), ic=r?r.icon:(start==='alexa'?'alexa':'sparkle'), autoOff=r?r.auto_off:0, recap=false;
+  const chosen=new Set(r&&r.action==='lights'?Object.keys(r.lights||{}):lights.filter(l=>l.is_on).map(l=>l.id));
+  const name=h('input',{type:'text',id:'rt-name',maxlength:'40',autocomplete:'off',placeholder:does==='alexa'?'e.g. Wake up':'e.g. Nightlights'}); if(r) name.value=r.name;
+  const icons=h('div',{class:'rt-icons',role:'group','aria-label':'Icon'});
+  const paintIcons=()=>icons.replaceChildren(...RT_ICONS.map(([k,n,label])=>h('button',{type:'button','aria-pressed':String(ic===k),'aria-label':label,onclick:()=>{ ic=k; paintIcons(); }},icon(n))));
+  paintIcons();
+  const seg=h('div',{class:'seg',role:'group','aria-label':'What it does'});
+  const panel=h('div',{style:'display:flex;flex-direction:column;gap:10px'});
+  const url=h('input',{type:'url',id:'rt-url',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:r&&r.action==='alexa'?'Leave empty to keep the current link':'https://www.virtualsmarthome.xyz/…'});
+  const lightsBox=h('div',{class:'card rt-lights'});
+  const paintLights=()=>lightsBox.replaceChildren(...lights.map(l=>{
+    const on=chosen.has(l.id), saved=r&&r.action==='lights'&&!recap&&r.lights&&r.lights[l.id];
+    const look=saved||(l.is_on?{on:true,brightness:l.brightness,color:l.caps&&l.caps.color?l.color:null}:{on:false});
+    const cb=h('input',{type:'checkbox'}); cb.checked=on;
+    cb.onchange=()=>{ if(cb.checked) chosen.add(l.id); else chosen.delete(l.id); paintLights(); };
+    const dot=h('span',{class:'lt-dot'+(on&&look.on!==false?' on':'')}); if(on&&look.on!==false&&look.color) dot.style.background=look.color;
+    return h('label',null,cb,dot,h('span',null,h('b',{text:l.name}),' ',h('span',{class:'d',text:on?lookText(look):'left as is'})));
+  }));
+  const chips=h('div',{class:'qchips',role:'group','aria-label':'Turn them off after'});
+  const other=h('input',{type:'number',min:'1',max:'720',inputmode:'numeric',placeholder:'Minutes','aria-label':'Minutes',style:'width:110px'});
+  const PRE=[[0,'Never'],[15,'15 min'],[30,'30 min'],[40,'40 min'],[60,'1 hour']];
+  let showOther=autoOff&&!PRE.some(x=>x[0]===autoOff); if(showOther) other.value=String(autoOff);
+  const paintChips=()=>{ chips.replaceChildren(...PRE.map(([m,l])=>h('button',{type:'button','aria-pressed':String(!showOther&&autoOff===m),onclick:()=>{ autoOff=m; showOther=false; paintChips(); }},l)),
+    h('button',{type:'button','aria-pressed':String(!!showOther),onclick:()=>{ showOther=true; paintChips(); setTimeout(()=>other.focus(),30); }},'Other…'));
+    other.hidden=!showOther; };
+  paintChips();
+  const paintPanel=()=>{
+    seg.replaceChildren(...[['lights','Set my lights'],['alexa','Start an Alexa routine']].map(([k,l])=>h('button',{type:'button','aria-pressed':String(does===k),onclick:()=>{ does=k; if(k==='alexa'&&ic==='sparkle') ic='alexa'; paintIcons(); paintPanel(); }},l)));
+    if(does==='lights'){
+      if(!lights.length){ panel.replaceChildren(h('p',{class:'hint',style:'margin:0',text:'Connect your lights first (Add lights, below the rooms), or start an Alexa routine instead.'})); return; }
+      paintLights();
+      panel.replaceChildren(
+        h('p',{class:'hint',style:'margin:0',text:r&&r.action==='lights'&&!recap?'Each light keeps how it was saved. Tick a light to add it, untick to leave it as is.':'Set your lights the way you want first. This saves how they look right now. Untick a light to leave it as it is.'}),
+        lightsBox,
+        r&&r.action==='lights'?h('label',{class:'hint',style:'display:flex;gap:8px;align-items:center;margin:0'},(()=>{ const c=h('input',{type:'checkbox'}); c.checked=recap; c.onchange=()=>{ recap=c.checked; paintPanel(); }; return c; })(),'Save how they look right now instead'):null,
+        h('div',{class:'field'},h('span',{class:'field-label',text:'Turn them off after'}),chips,other,
+          h('span',{class:'hint',text:'If someone changes these lights before then, the timer stops so it won\'t switch them off on you.'})));
+    } else {
+      panel.replaceChildren(h('ol',{class:'steps'},LIGHT_STEPS.alexa.map(x=>h('li',{text:x}))),
+        h('label',{class:'field',for:'rt-url'},h('span',{class:'field-label',text:'Trigger link'}),url));
+    }
+  };
+  paintPanel();
+  const err=h('p',{class:'auth-err',role:'alert'});
+  const save=h('button',{class:'btn primary',type:'button',onclick:async()=>{
+    err.textContent='';
+    let mins=autoOff; if(showOther){ mins=Math.round(Number(other.value)); if(!(mins>=1&&mins<=720)){ err.textContent='Turn them off after 1 to 720 minutes.'; other.focus(); return; } }
+    save.disabled=true; save.textContent='Saving…';
+    try{
+      const res=await lightsCall({action:'routine_save',id:r?r.id:undefined,name:name.value,icon:ic,does,only:[...chosen].filter(id=>lights.some(l=>l.id===id)),autoOff:does==='lights'?mins:0,url:url.value.trim(),recapture:recap});
+      LT.data=res; closeSheet(); toast(isNew?`Added ${name.value.trim()}`:'Saved'); await afterLightsChange(); go('lights');
+    }catch(e){ err.textContent=e.message; save.disabled=false; save.textContent='Save routine'; }
+  }},'Save routine');
+  const del=r?armedBtn('Delete',async()=>{ try{ LT.data=await lightsCall({action:'routine_del',id:r.id}); closeSheet(); toast(`Deleted ${r.name}`); await afterLightsChange(); go('lights'); }catch(e){ toast(e.message); } }):null;
+  shell(isNew?'New routine':'Routine',h('div',{style:'display:flex;flex-direction:column;gap:14px'},
+    h('label',{class:'field',for:'rt-name'},h('span',{class:'field-label',text:'Name'}),name),
+    h('div',{class:'field'},h('span',{class:'field-label',text:'Icon'}),icons),
+    h('div',{class:'field'},h('span',{class:'field-label',text:'What it does'}),seg),
+    panel,err),
+    h('div',{class:'sheet-foot'},del||h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Cancel'),save));
+  if(isNew) setTimeout(()=>name.focus(),60);
+}
 V.lights={
   root:null, iv:0,
   mount(root){ this.root=h('div',{class:'lt'}); root.append(this.root); this.paint(); this.load();
@@ -2696,7 +2836,7 @@ V.lights={
   },
   paint(){
     const R=this.root; if(!R) return; const d=LT.data;
-    const none=HOME&&!HOME.lights_mode&&(!d||(!(d.lights||[]).length&&!(d.buttons||[]).length));
+    const none=HOME&&!HOME.lights_mode&&(!d||(!(d.lights||[]).length&&!(d.buttons||[]).length&&!(d.routines||[]).length));
     if(none){
       R.replaceChildren(section('Connect your lights',h('div',{style:'display:flex;flex-direction:column;gap:10px'},
         h('p',{class:'hint',style:'margin:0 2px',text:'Pick your brand. It takes a couple of minutes, once. Then control them here and with Siri ("Update Homebase, turn off the lights").'}),
@@ -2705,7 +2845,7 @@ V.lights={
     }
     if(!d){ R.replaceChildren(h('div',{class:'card'},h('div',{class:'empty'},h('strong',{text:LT.err?'Lights didn\'t load':'Loading your lights…'}),LT.err||''))); return; }
     const lights=d.lights||[], buttons=d.buttons||[];
-    if(!lights.length&&!buttons.length){
+    if(!lights.length&&!buttons.length&&!(d.routines||[]).length){
       R.replaceChildren(section('Connect your lights',h('div',{style:'display:flex;flex-direction:column;gap:10px'},...lightChoices(d.providers||[]))));
       return;
     }
@@ -2719,6 +2859,9 @@ V.lights={
       out.push(h('div',{class:'lt-viewbar'},h('div',{class:'seg',role:'group','aria-label':'Lights view'},
         [['list','List'],['3d','3D home']].map(([k,l])=>h('button',{type:'button','aria-pressed':String(LT.view===k),onclick:()=>{
           LT.view=k; try{ localStorage.setItem(LSP+'lt-view',k); }catch(e){} if(k!=='3d'){ drop3d(); LT.room=null; } this.paint(); }},l)))));
+    }
+    { const rt=routinesSection(d); if(rt) out.push(rt); }
+    if(lights.length){
       if(LT.view==='3d'){
         out.push(this.view3d(d));
         if(LT.room!=null&&rooms.includes(LT.room)) show=[LT.room]; else LT.room=null;
@@ -2781,15 +2924,15 @@ function openLightEdit(x,isButton){
 const LIGHT_STEPS={
   govee:['In the Govee Home app, tap Profile (bottom right), then the ⚙ gear (top right).','Tap "Apply for API Key". Fill in your name and a reason, like "Home app", and submit.','The key arrives by email within a few minutes. Copy it and paste it below.'],
   lifx:['In a web browser, sign in at cloud.lifx.com with your LIFX account.','Tap your email (top right), then "Personal access tokens", then "Generate new token". Name it Homebase.','Copy the token right away (LIFX shows it only once) and paste it below.'],
-  alexa:['Works with any light Alexa controls (Kasa, Wyze, Sengled, Hue, Ring, Meross and more). One button runs one Alexa routine, like "Bedroom on".','Open virtualsmarthome.xyz/url_routine_trigger in a browser, sign in with your Amazon account and create a trigger. Name it like the button, for example "Bedroom on".','Copy the trigger\'s link and paste it below.','In the Alexa app, enable the "URL Routine Trigger" skill and let Alexa find devices. Then make a routine: When this happens → Smart Home → your trigger (it shows as a doorbell). Add the action, like turning the bedroom lights on. Save.'],
+  alexa:['Works with any light Alexa controls (Kasa, Wyze, Sengled, Hue, Ring, Meross and more). One tile starts one Alexa routine, like "Bedroom on".','Open virtualsmarthome.xyz/url_routine_trigger in a browser, sign in with your Amazon account and create a trigger. Name it like the tile, for example "Bedroom on".','Copy the trigger\'s link and paste it below.','In the Alexa app, enable the "URL Routine Trigger" skill and let Alexa find devices. Then make a routine: When this happens → Smart Home → your trigger (it shows as a doorbell). Add the action, like turning the bedroom lights on. Save.'],
 };
 function lightChoices(provs){
-  const opt=(k,title,sub)=>h('button',{class:'choice',type:'button',onclick:()=>{closeSheet();openLightsConnect(k);}},h('span',{class:'lead event'},icon('bulb')),h('span',null,h('b',{text:title}),h('span',{text:sub})));
+  const opt=(k,title,sub)=>h('button',{class:'choice',type:'button',onclick:()=>{closeSheet(); if(k==='alexa') openRoutine(null,'alexa'); else openLightsConnect(k);}},h('span',{class:'lead event'},icon('bulb')),h('span',null,h('b',{text:title}),h('span',{text:sub})));
   return [
     opt('govee',provs.includes('govee')?'Govee (connected: update key)':'Govee','Paste the free API key from the Govee Home app'),
     opt('lifx',provs.includes('lifx')?'LIFX (connected: update token)':'LIFX','Paste a token from cloud.lifx.com'),
     opt('hue',provs.includes('hue')?'Philips Hue (connected: sign in again)':'Philips Hue','Sign in with your Hue account'),
-    opt('alexa','Any light Alexa controls','Kasa, Wyze, Sengled, Ring and more: add a button that runs an Alexa routine')];
+    opt('alexa','Any light Alexa controls','Kasa, Wyze, Sengled, Ring and more: add a routine tile that starts an Alexa routine')];
 }
 function openLightsConnect(which){
   const provs=(LT.data&&LT.data.providers)||[];

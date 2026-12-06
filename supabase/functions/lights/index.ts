@@ -2,7 +2,9 @@
 // to its own Hue account) and Alexa routine buttons (any light Alexa controls). Keys, Hue sign-ins and Alexa links
 // stay in the database vault.
 //  - From the app (signed in): { action: "list" | "refresh" | "connect" | "disconnect" | "set" | "room" | "edit"
-//                                | "button_add" | "button_run" | "button_del" | "hue_start", ... }
+//                                | "button_add" | "button_run" | "button_del" | "hue_start"
+//                                | "routine_save" | "routine_run" | "routine_off" | "routine_del", ... }
+//  - From the once-a-minute database check (with the cron secret, only while a routine timer runs): { type: "tick" }
 //  - From Hue's sign-in page (GET, the Hue app's callback URL): ?code=...&state=...
 //  - From Siri (the quick function, with the cron secret): { type: "say", household, by, text }
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -343,11 +345,12 @@ async function loadLights(household: string): Promise<Light[]> {
   return (data || []) as Light[];
 }
 async function setMode(household: string) {
-  const [{ count: n1 }, { count: n2 }] = await Promise.all([
+  const [{ count: n1 }, { count: n2 }, { count: n3 }] = await Promise.all([
     admin.from("fl_lights").select("id", { count: "exact", head: true }).eq("household", household),
-    admin.from("fl_buttons").select("id", { count: "exact", head: true }).eq("household", household)]);
+    admin.from("fl_buttons").select("id", { count: "exact", head: true }).eq("household", household),
+    admin.from("fl_routines").select("id", { count: "exact", head: true }).eq("household", household)]);
   const provs = await providersOf(household);
-  await admin.from("households").update({ lights_mode: provs.length || (n1 || 0) + (n2 || 0) ? "simple" : "" }).eq("id", household);
+  await admin.from("households").update({ lights_mode: provs.length || (n1 || 0) + (n2 || 0) + (n3 || 0) ? "simple" : "" }).eq("id", household);
 }
 /** Adds lights the brand has that we don't know yet, keeping names and rooms people chose. */
 async function merge(household: string, provider: string, found: Found[]) {
@@ -385,10 +388,11 @@ async function sync(household: string, force = false) {
   }
 }
 async function snapshot(household: string) {
-  const [lights, { data: buttons }, { data: sync }] = await Promise.all([loadLights(household),
+  const [lights, { data: buttons }, { data: sync }, routines] = await Promise.all([loadLights(household),
     admin.from("fl_buttons").select("id,name,room").eq("household", household).order("created_at"),
-    admin.from("fl_sync").select("providers,layout").eq("household", household).maybeSingle()]);
+    admin.from("fl_sync").select("providers,layout").eq("household", household).maybeSingle(), loadRoutines(household)]);
   return { lights: lights.map(({ household: _h, sku: _s, device: _d, ...l }) => l), buttons: buttons || [],
+    routines: routines.map(({ household: _h, matching: _m, misses: _x, ...r }) => r), now: new Date().toISOString(),
     providers: (sync?.providers as string[]) || [], layout: sync?.layout ?? null, ai: !!Deno.env.get("ANTHROPIC_API_KEY") };
 }
 async function setLight(household: string, l: Light, p: Patch) {
@@ -420,27 +424,209 @@ function cleanUrl(raw: unknown) {
   if (!ALEXA_HOSTS.includes(u.hostname)) throw new Fail("Use a link from virtualsmarthome.xyz (URL Routine Trigger) or Voice Monkey.");
   return u.toString();
 }
-async function runButton(household: string, id: string) {
-  const { data: b } = await admin.from("fl_buttons").select("name").eq("household", household).eq("id", id).maybeSingle();
-  if (!b) throw new Fail("That button is gone.", 404);
-  const url = await keyFor(household, "alexa:" + id);
-  if (!url) throw new Fail(`"${b.name}" has no link. Delete it and add it again.`, 409);
+async function pressAlexa(household: string, kind: string, name: string) {
+  const url = await keyFor(household, kind);
+  if (!url) throw new Fail(`"${name}" has no Alexa link. Change it and paste the link again.`, 409);
   let res: Response;
   try { res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) }); }
   catch (e) { throw new Fail(`Couldn't reach Alexa (${e instanceof Error && e.name === "TimeoutError" ? "no answer" : errText(e)}).`, 502); }
   const text = await res.text().catch(() => "");
-  if (!res.ok) throw new Fail(`Alexa didn't start "${b.name}" (error ${res.status}). Check the trigger link.`, 502);
+  if (!res.ok) throw new Fail(`Alexa didn't start "${name}" (error ${res.status}). Check the trigger link.`, 502);
   const st = /"triggerActivationStatus"\s*:\s*"([^"]+)"/.exec(text);
-  if (st && st[1].toLowerCase() !== "success") throw new Fail(`Alexa didn't start "${b.name}" (${st[1]}).`, 502);
+  if (st && st[1].toLowerCase() !== "success") throw new Fail(`Alexa didn't start "${name}" (${st[1]}).`, 502);
+  return {};
+}
+async function runButton(household: string, id: string) {
+  if (id.startsWith("rt_")) return (await runRoutine(household, id)).name;
+  const { data: b } = await admin.from("fl_buttons").select("name").eq("household", household).eq("id", id).maybeSingle();
+  if (!b) throw new Fail("That button is gone.", 404);
+  await pressAlexa(household, "alexa:" + id, b.name);
   return b.name as string;
+}
+
+// ---------- routines: tiles on the Lights tab that set several lights at once, or start an Alexa routine ----------
+// "Set my lights" saves how each chosen light looks right now (on or off, brightness, colour). An optional timer
+// turns them off after some minutes; if someone changes those lights first, the timer stops instead.
+type RPatch = { on: boolean; brightness?: number; color?: string };
+type Routine = { household: string; id: string; name: string; icon: string; action: string; lights: Record<string, RPatch>;
+  auto_off: number; off_at: string | null; matching: boolean | null; misses: number; sort: number };
+const MAX_ROUTINES = 24;
+const ROUTINE_ICONS = new Set(["sparkle", "sun", "moon", "bulb", "sofa", "film", "bed", "coffee", "book", "music", "door", "home", "power", "alexa"]);
+const msOf = (t: string | null) => (t ? Date.parse(t) : 0);
+async function loadRoutines(household: string): Promise<Routine[]> {
+  const { data } = await admin.from("fl_routines").select("*").eq("household", household).order("sort");
+  return (data || []) as Routine[];
+}
+/** How the chosen lights look now, as what the routine sets them back to. */
+function capture(lights: Light[], ids: string[]): Record<string, RPatch> {
+  const out: Record<string, RPatch> = {};
+  for (const l of lights) {
+    if (!ids.includes(l.id)) continue;
+    if (!l.is_on) { out[l.id] = { on: false }; continue; }
+    const p: RPatch = { on: true, brightness: l.brightness || 100 };
+    if (l.caps && l.caps.color && l.color) p.color = l.color;
+    out[l.id] = p;
+  }
+  return out;
+}
+async function applyRoutine(household: string, r: Routine) {
+  const lights = await loadLights(household);
+  const errs = await Promise.all(Object.entries(r.lights || {}).map(([id, p]) => {
+    const l = lights.find((x) => x.id === id);
+    if (!l) return null;
+    const patch: Patch = p.on === false ? { on: false } : { on: true, brightness: p.brightness, color: p.color };
+    return setLight(household, l, patch).then(() => null, (e) => `${l.name}: ${errText(e)}`);
+  }));
+  return errs.filter(Boolean) as string[];
+}
+/** Saves timer fields only if nobody ran or changed the routine meanwhile. */
+async function saveTimer(r: Routine, fields: Partial<Routine>) {
+  let q = admin.from("fl_routines").update(fields).eq("household", r.household).eq("id", r.id);
+  q = r.off_at ? q.eq("off_at", r.off_at) : q.is("off_at", null);
+  const { data } = await q.select("id");
+  const ok = !!(data && data.length);
+  if (ok) Object.assign(r, fields);
+  return ok;
+}
+async function runRoutine(household: string, id: string) {
+  const { data } = await admin.from("fl_routines").select("*").eq("household", household).eq("id", id).maybeSingle();
+  const r = data as Routine | null;
+  if (!r) throw new Fail("That routine is gone.", 404);
+  if (r.action === "alexa") { await pressAlexa(household, "alexa:" + r.id, r.name); return { name: r.name, alexa: true, errors: [] as string[] }; }
+  if (r.auto_off) {      // running it again restarts the timer
+    const fields = { off_at: new Date(Date.now() + r.auto_off * 60000).toISOString(), matching: true, misses: 0 };
+    await admin.from("fl_routines").update(fields).eq("household", household).eq("id", id);
+    Object.assign(r, fields);
+  }
+  return { name: r.name, alexa: false, errors: await applyRoutine(household, r) };
+}
+async function routineOff(household: string, id: string) {
+  const { data } = await admin.from("fl_routines").select("*").eq("household", household).eq("id", id).maybeSingle();
+  const r = data as Routine | null;
+  if (!r) throw new Fail("That routine is gone.", 404);
+  const lights = await loadLights(household);
+  const ls = lights.filter((l) => r.lights && r.lights[l.id] && r.lights[l.id].on !== false);
+  const errors = await setMany(household, ls, { on: false });
+  await admin.from("fl_routines").update({ off_at: null, matching: false, misses: 2 }).eq("household", household).eq("id", id);
+  return { name: r.name, errors };
+}
+/** Do the lights look the way the routine left them? */
+function looksLike(lights: Light[], want: Record<string, RPatch>) {
+  return Object.entries(want).every(([id, p]) => {
+    const l = lights.find((x) => x.id === id);
+    if (!l) return true;
+    if (p.on === false) return !l.is_on;
+    if (!l.is_on) return false;
+    if (p.brightness && Math.abs((l.brightness || 100) - p.brightness) > 4) return false;
+    if (p.color && l.caps && l.caps.color && l.color && l.color.toLowerCase() !== p.color.toLowerCase()) return false;
+    return true;
+  });
+}
+// The timer starts when the routine runs, or when the lights start looking like it some other way (noticed
+// while the app is open). Changing those lights cancels it. A once-a-minute database check calls this only for
+// homes with a timer running, so homes without one cost nothing.
+async function checkTimers(household: string) {
+  const routines = (await loadRoutines(household)).filter((r) => r.action === "lights");
+  if (!routines.length) return;
+  const lights = await loadLights(household);
+  const now = Date.now();
+  for (const r of routines) {
+    if (!r.auto_off) { if (r.off_at) await saveTimer(r, { off_at: null, matching: null, misses: 0 }); continue; }
+    const ids = Object.keys(r.lights || {}).filter((id) => lights.some((l) => l.id === id));
+    const onIds = ids.filter((id) => r.lights[id].on !== false);
+    if (!onIds.length) { if (r.off_at) await saveTimer(r, { off_at: null }); continue; }
+    if (!ids.every((id) => lights.find((l) => l.id === id)!.reachable)) continue;     // wait until they answer
+    if (!looksLike(lights, r.lights)) {
+      // someone changed them: leave them alone (one odd reading doesn't count)
+      const misses = Math.min(2, (r.misses || 0) + 1);
+      const fields: Partial<Routine> = { matching: false, misses };
+      if (r.off_at && misses >= 2) fields.off_at = null;
+      if (r.matching !== false || r.misses !== misses || fields.off_at !== undefined) await saveTimer(r, fields);
+      continue;
+    }
+    const fields: Partial<Routine> = { matching: true, misses: 0 };
+    let offAt = r.off_at;
+    if (!offAt && r.matching !== true) offAt = fields.off_at = new Date(now + r.auto_off * 60000).toISOString();
+    if (offAt && now >= msOf(offAt)) {
+      fields.off_at = null;
+      if (await saveTimer(r, fields)) {
+        const errs = await setMany(household, lights.filter((l) => onIds.includes(l.id)), { on: false });
+        if (errs.length) console.warn("[lights] off timer:", errs.join(" · "));
+      }
+      continue;
+    }
+    if (r.matching !== true || r.misses || fields.off_at !== undefined) await saveTimer(r, fields);
+  }
+}
+async function saveRoutine(household: string, b: Record<string, any>) {
+  const routines = await loadRoutines(household);
+  const old = b.id ? routines.find((r) => r.id === String(b.id)) : null;
+  if (b.id && !old) throw new Fail("That routine is gone.", 404);
+  if (!old && routines.length >= MAX_ROUTINES) throw new Fail(`That's the most routines a home can have (${MAX_ROUTINES}). Delete one first.`);
+  const name = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!name) throw new Fail("Give the routine a name, like Nightlights.");
+  if (routines.some((r) => r.id !== old?.id && norm(r.name) === norm(name))) throw new Fail("There's already a routine with that name.");
+  const action = b.does === "alexa" ? "alexa" : "lights";
+  const icon = ROUTINE_ICONS.has(String(b.icon)) ? String(b.icon) : action === "alexa" ? "alexa" : "sparkle";
+  const row: Partial<Routine> = { name, icon, action, off_at: null, matching: null, misses: 0 };
+  let url: string | null = null;
+  if (action === "lights") {
+    const lights = await loadLights(household);
+    const only: string[] = (Array.isArray(b.only) ? b.only : []).map(String).filter((id: string) => lights.some((l) => l.id === id));
+    if (!only.length) throw new Fail("Pick at least one light.");
+    const now = capture(lights, only);
+    // keep how a light was saved unless asked to save how it looks now
+    row.lights = Object.fromEntries(only.map((id) => [id, !b.recapture && old && old.action === "lights" && old.lights[id] ? old.lights[id] : now[id]]));
+    const min = Math.round(Number(b.autoOff) || 0);
+    if (min < 0 || min > 720) throw new Fail("Turn them off after 1 to 720 minutes.");
+    row.auto_off = min;
+  } else {
+    row.lights = {}; row.auto_off = 0;
+    if (String(b.url ?? "").trim()) url = cleanUrl(b.url);
+    else if (!old || old.action !== "alexa") throw new Fail("Paste the trigger link for the Alexa routine.");
+  }
+  const id = old ? old.id : "rt_" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+  if (old) await admin.from("fl_routines").update(row).eq("household", household).eq("id", id);
+  else {
+    const { error } = await admin.from("fl_routines").insert({ ...row, household, id, sort: Math.max(0, ...routines.map((r) => r.sort + 1)) });
+    if (error) throw error;
+  }
+  if (url) await admin.rpc("fl_secret_set", { p_household: household, p_kind: "alexa:" + id, p_value: url });
+  else if (action !== "alexa") await admin.rpc("fl_secret_del", { p_household: household, p_kind: "alexa:" + id });
+  await admin.from("fl_sync").upsert({ household }, { onConflict: "household", ignoreDuplicates: true });
+  await setMode(household);
+  return id;
 }
 
 // ---------- Siri ----------
 const COLORS: Record<string, string> = { red: "#ff0000", orange: "#ff7a00", yellow: "#ffd000", green: "#00c853", blue: "#0050ff", purple: "#8a2be2",
   pink: "#ff4fa3", teal: "#00b3a4", white: "#ffffff", "warm white": "#ffd9a0", warm: "#ffd9a0" };
 const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9%' ]+/g, " ").replace(/\s+/g, " ").trim();
+/** "Start the Night Lights routine" and "nightlights" read the same. */
+function routineKey(t: string) {
+  let w = t.replace(/^(?:(?:please|hey|ok|okay|can you|could you|run|start|do|activate|turn on|switch on|put on|set)\s+)+/, "")
+    .replace(/(?:\s+(?:routine|mode|scene|please|now))+$/, "");
+  w = w.replace(/\b(?:the|my|our|a)\b/g, " ").replace(/\s+/g, "");
+  return w.replace(/s$/, "");
+}
 async function say(household: string, raw: string): Promise<string | null> {
   const t = norm(raw);
+  // a routine by its name ("Nightlights", "start nightlights"), or "turn off nightlights"
+  const routines = await loadRoutines(household);
+  if (routines.length) {
+    const said = routineKey(t);
+    const r = routines.find((x) => routineKey(norm(x.name)) === said);
+    if (r) {
+      const out = await runRoutine(household, r.id);
+      if (out.alexa) return `OK, Alexa is starting ${r.name}.`;
+      const n = Object.keys(r.lights || {}).length;
+      if (out.errors.length && out.errors.length >= n) return `${r.name} didn't work. ${out.errors[0]}`;
+      return `OK, ${r.name}.${r.auto_off ? ` Off in ${r.auto_off >= 60 && r.auto_off % 60 === 0 ? `${r.auto_off / 60} hour${r.auto_off === 60 ? "" : "s"}` : `${r.auto_off} minutes`}.` : ""}${out.errors.length ? ` (${out.errors.length} didn't answer.)` : ""}`;
+    }
+    const off = /^(?:turn|switch|shut) off (.+)$/.exec(t) || /^(?:stop|end|cancel) (.+)$/.exec(t) || /^(?:turn|switch) (.+) off$/.exec(t);
+    const ro = off && routines.find((x) => x.action === "lights" && routineKey(norm(x.name)) === routineKey(off[1]));
+    if (ro) { const o = await routineOff(household, ro.id); return o.errors.length ? `Couldn't turn off all of ${ro.name}: ${o.errors[0]}` : `OK, ${ro.name} off.`; }
+  }
   const lights = await loadLights(household);
   const { data: buttons } = await admin.from("fl_buttons").select("id,name,room").eq("household", household);
   const btn = (buttons || []).filter((b) => b.name && new RegExp(`\\b${norm(b.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t))
@@ -497,6 +683,16 @@ Deno.serve(async (req) => {
       const out = await say(String(b.household), String(b.text || ""));
       return reply(out ? { handled: true, reply: out } : { handled: false });
     }
+    if (b.type === "tick") {      // the once-a-minute check, only sent while some home has a timer running
+      const secret = await getCronSecret();
+      if (!secret || req.headers.get("x-cron-secret") !== secret) return reply({ error: "forbidden" }, 403);
+      const { data } = await admin.from("fl_routines").select("household").not("off_at", "is", null).limit(200);
+      const homes = [...new Set((data || []).map((x) => x.household as string))];
+      for (const hh of homes) {
+        try { await sync(hh, false); await checkTimers(hh); } catch (e) { console.warn("[lights] tick", errText(e)); }
+      }
+      return reply({ ok: true, homes: homes.length });
+    }
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await admin.auth.getUser(jwt);
     if (!u || !u.user) return reply({ error: "Sign in again." }, 401);
@@ -505,7 +701,30 @@ Deno.serve(async (req) => {
     const hh = mem.household as string;
     const a = String(b.action || "list");
 
-    if (a === "list" || a === "refresh") { await sync(hh, a === "refresh"); return reply(await snapshot(hh)); }
+    if (a === "list" || a === "refresh") {
+      await sync(hh, a === "refresh");
+      await checkTimers(hh).catch((e) => console.warn("[lights] timers", errText(e)));
+      return reply(await snapshot(hh));
+    }
+    if (a === "routine_save") {
+      if (b.does !== "alexa") await sync(hh, true);       // save how the lights look right now
+      const id = await saveRoutine(hh, b);
+      return reply({ ...(await snapshot(hh)), id });
+    }
+    if (a === "routine_run") {
+      const out = await runRoutine(hh, String(b.id));
+      return reply({ ...(await snapshot(hh)), errors: out.errors, ran: out.name });
+    }
+    if (a === "routine_off") {
+      const out = await routineOff(hh, String(b.id));
+      return reply({ ...(await snapshot(hh)), errors: out.errors });
+    }
+    if (a === "routine_del") {
+      await admin.rpc("fl_secret_del", { p_household: hh, p_kind: "alexa:" + String(b.id) });
+      await admin.from("fl_routines").delete().eq("household", hh).eq("id", String(b.id));
+      await setMode(hh);
+      return reply(await snapshot(hh));
+    }
 
     if (a === "connect") {
       const provider = String(b.provider || ""), key = String(b.key || "").trim();

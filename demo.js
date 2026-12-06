@@ -101,9 +101,18 @@ const L = {
     { id: 'govee:4', provider: 'govee', name: 'Porch light', room: 'Outside', caps: { color: false, brightness: [1, 100] }, is_on: false, brightness: 100, color: null, reachable: true, sort: 3 },
     { id: 'hue:5', provider: 'hue', name: 'Island pendant', room: 'Kitchen', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 80, color: '#ffd9a0', reachable: true, sort: 4 },
     { id: 'hue:6', provider: 'hue', name: 'Desk lamp', room: 'Office', caps: { color: true, brightness: [1, 100] }, is_on: false, brightness: 90, color: '#ffffff', reachable: true, sort: 5 }],
-  buttons: [{ id: 'btn_demo', name: 'Movie time', room: 'Living room' }],
+  buttons: [],
+  routines: [
+    { id: 'rt_1', name: 'Nightlights', icon: 'moon', action: 'lights', lights: { 'govee:3': { on: true, brightness: 15, color: '#ffd9a0' }, 'govee:2': { on: true, brightness: 10, color: '#ff7a00' } }, auto_off: 40, off_at: null, sort: 0 },
+    { id: 'rt_2', name: 'Lights on', icon: 'bulb', action: 'lights', lights: { 'govee:1': { on: true, brightness: 100, color: '#ffd9a0' }, 'govee:2': { on: true, brightness: 60, color: '#ffd9a0' }, 'govee:3': { on: true, brightness: 80, color: '#ffd9a0' }, 'hue:5': { on: true, brightness: 100, color: '#ffd9a0' } }, auto_off: 0, off_at: null, sort: 1 },
+    { id: 'rt_3', name: 'Lights off', icon: 'power', action: 'lights', lights: { 'govee:1': { on: false }, 'govee:2': { on: false }, 'govee:3': { on: false }, 'govee:4': { on: false }, 'hue:5': { on: false }, 'hue:6': { on: false } }, auto_off: 0, off_at: null, sort: 2 },
+    { id: 'rt_4', name: 'Movie time', icon: 'film', action: 'alexa', lights: {}, auto_off: 0, off_at: null, sort: 3 }],
 };
-const snap = () => JSON.parse(JSON.stringify(L));
+const snap = () => ({ ...JSON.parse(JSON.stringify(L)), now: new Date().toISOString() });
+function demoRun(r) {
+  for (const [id, p] of Object.entries(r.lights || {})) { const l = L.lights.find(x => x.id === id); if (!l) continue; l.is_on = p.on !== false; if (p.brightness) l.brightness = p.brightness; if (p.color) l.color = p.color; }
+  r.off_at = r.auto_off ? new Date(Date.now() + r.auto_off * 60000).toISOString() : null;
+}
 function lights(body) {
   const a = body.action, ok = d => ({ data: d, error: null });
   if (a === 'list' || a === 'refresh') return ok(snap());
@@ -111,6 +120,23 @@ function lights(body) {
   if (a === 'room') { L.lights.filter(l => body.room == null || l.room === body.room).forEach(l => { l.is_on = !!body.on; }); return ok({ ...snap(), errors: [] }); }
   if (a === 'edit') { const x = [...L.lights, ...L.buttons].find(y => y.id === body.id); if (x) { x.name = String(body.name || x.name).slice(0, 40); x.room = String(body.room || '').slice(0, 40); } return ok(snap()); }
   if (a === 'button_run') return ok({ ok: true });
+  if (a === 'routine_run') { const r = L.routines.find(x => x.id === body.id); if (r && r.action === 'lights') demoRun(r); return ok({ ...snap(), errors: [] }); }
+  if (a === 'routine_off') { const r = L.routines.find(x => x.id === body.id); if (r) { Object.entries(r.lights || {}).forEach(([id, p]) => { const l = L.lights.find(x => x.id === id); if (l && p.on !== false) l.is_on = false; }); r.off_at = null; } return ok({ ...snap(), errors: [] }); }
+  if (a === 'routine_del') { L.routines = L.routines.filter(x => x.id !== body.id); return ok(snap()); }
+  if (a === 'routine_save') {
+    const name = String(body.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!name) return ok({ error: 'Give the routine a name, like Nightlights.' });
+    const old = L.routines.find(x => x.id === body.id);
+    if (!old && L.routines.length >= 24) return ok({ error: "That's the most routines a home can have (24). Delete one first." });
+    const only = (body.only || []).filter(id => L.lights.some(l => l.id === id));
+    if (body.does !== 'alexa' && !only.length) return ok({ error: 'Pick at least one light.' });
+    if (body.does === 'alexa' && !old && !String(body.url || '').trim()) return ok({ error: 'Paste the trigger link for the Alexa routine.' });
+    const cap = id => { const l = L.lights.find(x => x.id === id); return l.is_on ? { on: true, brightness: l.brightness, ...(l.caps.color && l.color ? { color: l.color } : {}) } : { on: false }; };
+    const lights = body.does === 'alexa' ? {} : Object.fromEntries(only.map(id => [id, !body.recapture && old && old.lights[id] ? old.lights[id] : cap(id)]));
+    const row = { name, icon: body.icon || 'sparkle', action: body.does === 'alexa' ? 'alexa' : 'lights', lights, auto_off: body.does === 'alexa' ? 0 : Number(body.autoOff) || 0, off_at: null };
+    if (old) Object.assign(old, row); else L.routines.push({ id: 'rt_' + Date.now(), sort: L.routines.length, ...row });
+    return ok(snap());
+  }
   if (a === 'layout') { L.layout = body.layout || null; return ok({ ok: true }); }
   // the demo's floor plan reader always "reads" the sample plan (demo-plan.jpg)
   if (a === 'plan_read') return new Promise(r => setTimeout(() => r(ok({ width: 10.4, depth: 10.2, crop: { l: 70 / 1076, t: 70 / 1098, r: 1006 / 1076, b: 988 / 1098 }, rooms: [
