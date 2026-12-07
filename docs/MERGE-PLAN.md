@@ -1,6 +1,6 @@
 # One Homebase: merging the owner's own app into this one
 
-Status: **plan only**, written 2026-12-07. Nothing here has been done. No database is changed and nothing is moved until the owner says go.
+Status: **plan only, paused by the owner 2026-12-07** (keep both apps separate during the friends beta). Nothing here has been done. No database is changed and nothing is moved until the owner says go.
 
 Goal (owner, 2026-12-07): one app instead of two. Everything the owner's household has in the original Homebase moves into its home in this app, and this app's link becomes **tlenk99.github.io/Homebase/** instead of /Homebase-friends/.
 

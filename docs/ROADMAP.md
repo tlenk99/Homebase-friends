@@ -43,7 +43,7 @@ Phone mockups for these were made on 2026-12-06 and approved by the owner for th
 | 2026-12-06 | **Meal plan to groceries** | Pick dinners for the week; their ingredients go onto the grocery list, sorted by store section. **Not specified yet:** where recipes come from (typed in by the home; no paid recipe service). |
 | 2026-12-06 | **Kitchen display mode** | An old iPad or tablet on the counter shows today, the week and chores in big type, staying awake (the idea behind wall calendars like Skylight). |
 | 2026-12-06 | **Comments on events** | A short thread on an event ("I'll grab the tickets"), for couple homes (like TimeTree's event chat). |
-| 2026-12-07 | **One Homebase: moving the owner's own home into this app, and this app taking the /Homebase/ link** | Widened 2026-12-07 at the owner's request (was the lights-only move added 2026-12-06): everything his household has in the original app moves into his home here (calendar, lists, chores, bills, pet, notes, Us, habits, lights, routines, 3D layout), and the repos are renamed so this app lives at tlenk99.github.io/Homebase/; the old /Homebase-friends/ link forwards there, and the original stays at /Homebase-original/ as a backup. Full plan, steps and rollback: `docs/MERGE-PLAN.md`. Mockups: project files `mockups/merge-apps/`. Nothing moves until the owner says go. **Not specified yet:** keeping his apartment's 3D floor plan as private data for his home only (suggested yes); partner's sign-in (suggested: join code); re-adding Siri and the Calendar feed vs a forwarder (suggested: re-add); how long to keep the backup (suggested 30 days); forwarding the old link forever (suggested yes); which evening; using the original during the check (suggested yes); accepting that friends-app updates now reach his home (suggested yes). |
+| 2026-12-07 | **One Homebase: moving the owner's own home into this app** | **Paused by the owner 2026-12-07:** keep the two apps separate while friends beta-test; revisit if it goes well. The plan stays in `docs/MERGE-PLAN.md` (incl. the easier option where both links show the same app). Mockups: project files `mockups/merge-apps/`. |
 
 ## Proposed, not approved (raised in conversation)
 
@@ -80,6 +80,7 @@ Added 2026-12-06 from the market scan; not added to the plan.
 Added 2026-12-06 at the owner's request. These apply to every future change.
 
 - **Every new idea gets a picture on the owner's admin dashboard.** Whenever an idea is added to this roadmap (planned or proposed), a mockup picture of it in the app's look is made and added to the Ideas tab of the owner's Homebase admin dashboard (a Claude artifact, not in the repo) in the same step.
+- **Both apps get the same features (owner, 2026-12-07).** Every update goes to both the owner's own app and this one, unless it only makes sense for many homes (sign-up, join codes, host tools, feedback). A feature-by-feature list of the current differences was sent to the owner on 2026-12-07; **Not specified yet:** his OK on which ones to add to each app.
 - **Every update users can see gets a "What's new" entry.** When a change that people will notice ships, it gets a short, plain-words entry for the in-app What's new list (once that feature is built), and a row in the Shipped table above.
 
 ## Not on any list
