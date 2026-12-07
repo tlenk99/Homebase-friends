@@ -17,7 +17,8 @@ class Fail extends Error { constructor(msg: string, public status = 400) { super
 const errText = (e: unknown) => e instanceof Error ? e.message : String(e);
 let cronSecret: string | null = null;
 async function getCronSecret() {
-  if (cronSecret === null) { const { data } = await admin.rpc("app_secret", { p_name: "CRON_SECRET" }); cronSecret = (data as string) || ""; }
+  if (cronSecret === null) cronSecret = Deno.env.get("CRON_SECRET") || "";
+  if (!cronSecret) { const { data } = await admin.rpc("app_secret", { p_name: "CRON_SECRET" }); cronSecret = (data as string) || ""; }
   return cronSecret;
 }
 
@@ -359,7 +360,15 @@ If the picture isn't a floor plan, return an empty rooms list.`;
 // ---------- a home's lights ----------
 async function keyFor(household: string, provider: string) {
   const { data } = await admin.rpc("fl_secret_get", { p_household: household, p_kind: provider });
-  return (data as string) || "";
+  if (data) return data as string;
+  // The owner's own app used to keep its one Govee key as a function secret: the first time it's needed,
+  // move it into that home's vault entry like every other key (never shown or sent to the app).
+  const old = provider === "govee" ? Deno.env.get("GOVEE_API_KEY") : "";
+  if (old && (await providersOf(household)).includes("govee")) {
+    await admin.rpc("fl_secret_set", { p_household: household, p_kind: "govee", p_value: old });
+    return old;
+  }
+  return "";
 }
 function make(provider: string, key: string, household: string): Provider {
   if (provider === "govee") return govee(key, household);

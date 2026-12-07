@@ -780,7 +780,8 @@ document.write('<script src="'+(window.HB_DEMO?'demo.js':'vendor/supabase.js')+'
 <script>
 (() => {
 "use strict";
-const LSP=window.HB_DEMO?'hbd-':'hbf-';   // the demo keeps its own settings
+const OWN_APP=!!(window.HOMEBASE_CONFIG||{}).ownApp;   // the owner's own copy: one home, no sign-up, no feedback
+const LSP=window.HB_DEMO?'hbd-':((window.HOMEBASE_CONFIG||{}).storagePrefix||'hbf-');   // the demo keeps its own settings
 
 /* ---------- icons (constant markup) ---------- */
 const ICONS = {
@@ -1213,7 +1214,7 @@ V.today={
     if(this.box.notes){ this.notesList=h('div',{class:'thread'}); const notesCard=h('div',{class:'card'},this.notesList); if(S.canWrite&&db) notesCard.append(noteComposer());
       this.box.notes.append(section('Notes',notesCard,h('button',{class:'link',onclick:()=>go('us'),text:'All notes'}))); }
     root.append(h('div',{class:'btn-row',style:'justify-content:center;margin-top:24px'},h('button',{class:'btn small',type:'button',onclick:openCustomizeToday},icon('sliders'),'Customize this page'),
-      h('button',{class:'btn small',type:'button',onclick:()=>openFeedback('today')},icon('chat'),'Send feedback')));
+      OWN_APP?null:h('button',{class:'btn small',type:'button',onclick:()=>openFeedback('today')},icon('chat'),'Send feedback')));
   },
   update(){
     if(JSON.stringify(todayLayout())!==this.key){ go('today'); return; }    // layout changed, maybe on the other phone
@@ -2041,7 +2042,16 @@ function openFeatures(){
     always,...FEATURES.map(([k,t,d])=>row(k,t,d))),h('div',{class:'sheet-foot'},h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Cancel'),save));
 }
 /* WHAT'S NEW: after an update people will notice, a short sheet shows once on each phone; past updates stay in Home & account. */
+// An entry or item can be for one app only: app:'own' / 'friends' on an entry, or a third item field 'own' / 'friends'.
 const NEWS=[
+  {v:'2026-12-07',date:'December 7, 2026',title:'New this week',items:[
+    ['bulb','White shades for lights: warm white, neutral white and daylight, on lights that can do them. Pick one on a light, or save it in a routine.'],
+    ['home','Reset spot: in Edit layout on the Lights tab, tap a light to put it back where it started in its room.'],
+    ['bulb','Lights tab: your lights, routines and 3D home now live right in the Lights tab. LIFX and Philips Hue lights can join your Govee ones.','own'],
+    ['upload','Floor plan picture: in Edit layout, add a picture of your floor plan to trace your rooms over it, or add and rename rooms by hand. Handy for a new place.','own'],
+    ['paw','More pets: add up to 6 in Home & account, each with its own name, photo and log.','own'],
+    ['sliders','Customize Homebase: turn whole sections off in Home & account, like Bills or Pet. Nothing is deleted.','own'],
+    ['check','Help & setup: the how-to video, tips and a Get started checklist, in Home & account.','own']]},
   {v:'2026-12-06c',date:'December 6, 2026',title:'A fix',items:[['upload','Import a work schedule keeps each shift\'s name again, like Barista or Close, instead of just "Work".']]},
   {v:'2026-12-06b',date:'December 6, 2026',title:'Also new today',items:[['check','Habits and mood: tap a dot each day you do a habit, pick how your day went, and see your last 6 months. Only you can see yours. At the top of the Me or Us tab.'],
     ['bell','Your week ahead: one alert on Sunday at 6 PM with your shifts, plans, bills and big days for the next 7 days. Change the time in Alerts.'],
@@ -2054,11 +2064,13 @@ const NEWS=[
     ['spark','Customize Homebase: turn off what your home doesn\'t use (Home & account, Customize Homebase). Nothing is deleted.'],
     ['spark','Help & setup: a short how-to video, a Get started list and tips, all in Home & account.']]},
 ];
+const newsFor=()=>{ const me=OWN_APP?'own':'friends';
+  return NEWS.filter(n=>!n.app||n.app===me).map(n=>({...n,items:n.items.filter(x=>!x[2]||x[2]===me)})).filter(n=>n.items.length); };
 function newsBody(n){ return h('div',{style:'display:flex;flex-direction:column;gap:12px'},
   h('p',{class:'hint',style:'margin:0',text:n.date}),
   ...n.items.map(([ic,t])=>h('div',{class:'row',style:'padding:0;align-items:flex-start;gap:12px'},h('span',{class:'lead event'},icon(ic)),(()=>{ const i=t.indexOf(': '); return h('span',{style:'flex:1;font-size:15px;line-height:1.45'},i>0?h('b',{style:'display:block;font-size:16px',text:t.slice(0,i)}):null,i>0?t[i+2].toUpperCase()+t.slice(i+3):t); })()))); }
 async function maybeShowNews(){
-  const latest=NEWS[0]; if(!latest) return;
+  const latest=newsFor()[0]; if(!latest) return;
   let seen=''; try{ seen=localStorage.getItem(LSP+'seen-news')||''; }catch(e){ return; }
   if(seen>=latest.v) return;
   try{ const sess=window.homebase&&window.homebase.client&&(await window.homebase.client.auth.getSession()).data.session; const made=sess&&sess.user&&sess.user.created_at; if(made&&made.slice(0,10)>=latest.v){ localStorage.setItem(LSP+'seen-news',latest.v); return; } }catch(e){}
@@ -2069,7 +2081,7 @@ async function maybeShowNews(){
   try{ localStorage.setItem(LSP+'seen-news',latest.v); }catch(e){}
 }
 function openNews(){
-  shell("What's new",h('div',{style:'display:flex;flex-direction:column;gap:18px'},...NEWS.map(n=>h('div',null,h('h3',{style:'margin:0 0 8px',text:n.title}),newsBody(n)))));
+  shell("What's new",h('div',{style:'display:flex;flex-direction:column;gap:18px'},...newsFor().map(n=>h('div',null,h('h3',{style:'margin:0 0 8px',text:n.title}),newsBody(n)))));
 }
 /* ---------- Home & account: people, invite code, password resets, pet, host tools ---------- */
 async function openHome(){
@@ -2157,7 +2169,7 @@ async function openHome(){
     h('span',{class:'field-label',style:'margin-top:6px',text:'More pets'}),extraBox));
 
   // the person who runs this Homebase
-  if(info.isHost){
+  if(info.isHost&&!OWN_APP){
     const list=h('div',{style:'display:flex;flex-direction:column;gap:8px'},h('p',{class:'hint',style:'margin:0',text:'Loading…'}));
     const allow=h('input',{type:'checkbox',class:'switch',id:'host-allow'});
     hb.home.hostAllowNew().then(v=>{allow.checked=!!v;}).catch(()=>{});
@@ -2176,7 +2188,7 @@ async function openHome(){
   }
 
   // feedback
-  box.append(group('Feedback',h('p',{class:'hint',style:'margin:0',text:'Something not working, or an idea for Homebase? It goes straight to the person who runs it.'}),
+  if(!OWN_APP) box.append(group('Feedback',h('p',{class:'hint',style:'margin:0',text:'Something not working, or an idea for Homebase? It goes straight to the person who runs it.'}),
     h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:()=>openFeedback('home')},'Send feedback'))));
 
   // lights
@@ -2186,8 +2198,8 @@ async function openHome(){
   // account
   box.append(group('Account',h('p',{style:'margin:0',text:`Signed in as ${info.email||''}`}),
     h('div',{class:'btn-row'},h('button',{class:'btn small',type:'button',onclick:()=>hb.signOut()},'Sign out'),
-      armedBtn('Leave this home',async()=>{ try{ await hb.home.leave(); }catch(e){ toast(errText(e)); } })),
-    h('p',{class:'hint',style:'margin:0',text:others.length?"Leaving removes you from this home. Everything you've added stays for the others.":'You are the only one here, so leaving deletes this home and everything in it.'})));
+      OWN_APP?null:armedBtn('Leave this home',async()=>{ try{ await hb.home.leave(); }catch(e){ toast(errText(e)); } })),
+    OWN_APP?null:h('p',{class:'hint',style:'margin:0',text:others.length?"Leaving removes you from this home. Everything you've added stays for the others.":'You are the only one here, so leaving deletes this home and everything in it.'})));
   shell('Home & account',box,h('div',{style:'height:calc(12px + env(safe-area-inset-bottom,0px))'}));
 }
 /* ---------- feedback for the person who runs this Homebase ---------- */

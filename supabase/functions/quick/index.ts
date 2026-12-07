@@ -110,7 +110,8 @@ const helpFor = (pet: string, dog: boolean, partner: string, lights: string) =>
  */
 let cronSecret: string | null = null;
 async function askLights(household: string, by: string, text: string): Promise<string | null> {
-  if (cronSecret === null) { const { data } = await admin.rpc("app_secret", { p_name: "CRON_SECRET" }); cronSecret = (data as string) || ""; }
+  if (cronSecret === null) cronSecret = Deno.env.get("CRON_SECRET") || "";
+  if (!cronSecret) { const { data } = await admin.rpc("app_secret", { p_name: "CRON_SECRET" }); cronSecret = (data as string) || ""; }
   const secret = cronSecret;
   if (!secret) return null;
   try {
