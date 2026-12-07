@@ -48,6 +48,10 @@ For a minute or two during the renames, one of the links may show "not found".
 
 **6. Backup.** The original app and its database stay untouched for a while, then the database is paused (Supabase keeps a paused free project restorable).
 
+## Easier option for the link (raised 2026-12-07, recommended)
+
+Instead of renaming repos and forwarding, **both links show the same app**: the `Homebase` repo is replaced by this app's code (the original's code is kept on a `original` branch and at /Homebase-original/ as the backup), and `Homebase-friends` stays exactly as it is. Both use this app's database. Friends notice nothing (same link, icon, sign-in and alerts); /Homebase/ is the link for new people. Each update is pushed to both repos. No renames, so undoing is just putting the original code back in `Homebase`. The owner's household still signs in once and turns alerts on (different database). Siri and the Calendar feed are re-added, unless a small forwarder is left in the original database (which then stays on). **Not specified yet:** which option the owner picks (asked 2026-12-07).
+
 ## Rollback
 
 - **Before step 4:** nothing to undo. Keep using the original; his home here can be emptied again.
