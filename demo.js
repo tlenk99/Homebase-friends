@@ -103,16 +103,16 @@ const L = {
   providers: ['govee', 'hue'],
   layout: null,
   lights: [
-    { id: 'govee:1', provider: 'govee', name: 'Floor lamp', room: 'Living room', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 70, color: '#ffd9a0', reachable: true, sort: 0 },
-    { id: 'govee:2', provider: 'govee', name: 'TV light strip', room: 'Living room', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 40, color: '#8a2be2', reachable: true, sort: 1 },
-    { id: 'govee:3', provider: 'govee', name: 'Bedside lamp', room: 'Bedroom', caps: { color: true, brightness: [1, 100] }, is_on: false, brightness: 30, color: '#ffd9a0', reachable: true, sort: 2 },
+    { id: 'govee:1', provider: 'govee', name: 'Floor lamp', room: 'Living room', caps: { color: true, brightness: [1, 100], white: [2000, 9000] }, is_on: true, brightness: 70, color: '2700K', reachable: true, sort: 0 },
+    { id: 'govee:2', provider: 'govee', name: 'TV light strip', room: 'Living room', caps: { color: true, brightness: [1, 100], white: [2000, 9000] }, is_on: true, brightness: 40, color: '#8a2be2', reachable: true, sort: 1 },
+    { id: 'govee:3', provider: 'govee', name: 'Bedside lamp', room: 'Bedroom', caps: { color: true, brightness: [1, 100], white: [2000, 9000] }, is_on: false, brightness: 30, color: '2700K', reachable: true, sort: 2 },
     { id: 'govee:4', provider: 'govee', name: 'Porch light', room: 'Outside', caps: { color: false, brightness: [1, 100] }, is_on: false, brightness: 100, color: null, reachable: true, sort: 3 },
-    { id: 'hue:5', provider: 'hue', name: 'Island pendant', room: 'Kitchen', caps: { color: true, brightness: [1, 100] }, is_on: true, brightness: 80, color: '#ffd9a0', reachable: true, sort: 4 },
-    { id: 'hue:6', provider: 'hue', name: 'Desk lamp', room: 'Office', caps: { color: true, brightness: [1, 100] }, is_on: false, brightness: 90, color: '#ffffff', reachable: true, sort: 5 }],
+    { id: 'hue:5', provider: 'hue', name: 'Island pendant', room: 'Kitchen', caps: { color: true, brightness: [1, 100], white: [2000, 9000] }, is_on: true, brightness: 80, color: '2700K', reachable: true, sort: 4 },
+    { id: 'hue:6', provider: 'hue', name: 'Desk lamp', room: 'Office', caps: { color: true, brightness: [1, 100], white: [2000, 9000] }, is_on: false, brightness: 90, color: '#ffffff', reachable: true, sort: 5 }],
   buttons: [],
   routines: [
-    { id: 'rt_1', name: 'Nightlights', icon: 'moon', action: 'lights', lights: { 'govee:3': { on: true, brightness: 15, color: '#ffd9a0' }, 'govee:2': { on: true, brightness: 10, color: '#ff7a00' } }, auto_off: 40, off_at: null, sort: 0 },
-    { id: 'rt_2', name: 'Lights on', icon: 'bulb', action: 'lights', lights: { 'govee:1': { on: true, brightness: 100, color: '#ffd9a0' }, 'govee:2': { on: true, brightness: 60, color: '#ffd9a0' }, 'govee:3': { on: true, brightness: 80, color: '#ffd9a0' }, 'hue:5': { on: true, brightness: 100, color: '#ffd9a0' } }, auto_off: 0, off_at: null, sort: 1 },
+    { id: 'rt_1', name: 'Nightlights', icon: 'moon', action: 'lights', lights: { 'govee:3': { on: true, brightness: 15, color: '2700K' }, 'govee:2': { on: true, brightness: 10, color: '#ff7a00' } }, auto_off: 40, off_at: null, sort: 0 },
+    { id: 'rt_2', name: 'Lights on', icon: 'bulb', action: 'lights', lights: { 'govee:1': { on: true, brightness: 100, color: '2700K' }, 'govee:2': { on: true, brightness: 60, color: '2700K' }, 'govee:3': { on: true, brightness: 80, color: '2700K' }, 'hue:5': { on: true, brightness: 100, color: '2700K' } }, auto_off: 0, off_at: null, sort: 1 },
     { id: 'rt_3', name: 'Lights off', icon: 'power', action: 'lights', lights: { 'govee:1': { on: false }, 'govee:2': { on: false }, 'govee:3': { on: false }, 'govee:4': { on: false }, 'hue:5': { on: false }, 'hue:6': { on: false } }, auto_off: 0, off_at: null, sort: 2 },
     { id: 'rt_4', name: 'Movie time', icon: 'film', action: 'alexa', lights: {}, auto_off: 0, off_at: null, sort: 3 }],
 };
