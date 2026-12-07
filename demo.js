@@ -116,7 +116,7 @@ const L = {
     { id: 'rt_3', name: 'Lights off', icon: 'power', action: 'lights', lights: { 'govee:1': { on: false }, 'govee:2': { on: false }, 'govee:3': { on: false }, 'govee:4': { on: false }, 'hue:5': { on: false }, 'hue:6': { on: false } }, auto_off: 0, off_at: null, sort: 2 },
     { id: 'rt_4', name: 'Movie time', icon: 'film', action: 'alexa', lights: {}, auto_off: 0, off_at: null, sort: 3 }],
 };
-const snap = () => ({ ...JSON.parse(JSON.stringify(L)), now: new Date().toISOString() });
+const snap = () => { const o = JSON.parse(JSON.stringify(L)); o.hidden = o.lights.filter(l => l.hidden).map(l => ({ id: l.id, name: l.name })); o.lights = o.lights.filter(l => !l.hidden); return { ...o, now: new Date().toISOString() }; };
 function demoRun(r) {
   for (const [id, p] of Object.entries(r.lights || {})) { const l = L.lights.find(x => x.id === id); if (!l) continue; l.is_on = p.on !== false; if (p.brightness) l.brightness = p.brightness; if (p.color) l.color = p.color; }
   r.off_at = r.auto_off ? new Date(Date.now() + r.auto_off * 60000).toISOString() : null;
@@ -126,6 +126,7 @@ function lights(body) {
   if (a === 'list' || a === 'refresh') return ok(snap());
   if (a === 'set') { const l = L.lights.find(x => x.id === body.id); if (l) { if ('on' in body) l.is_on = !!body.on; if (body.brightness) { l.brightness = body.brightness; l.is_on = true; } if (body.color) { l.color = body.color; l.is_on = true; } } return ok(snap()); }
   if (a === 'room') { L.lights.filter(l => body.room == null || l.room === body.room).forEach(l => { l.is_on = !!body.on; }); return ok({ ...snap(), errors: [] }); }
+  if (a === 'hide') { const x = L.lights.find(y => y.id === body.id); if (x) x.hidden = !!body.hidden; return ok(snap()); }
   if (a === 'edit') { const x = [...L.lights, ...L.buttons].find(y => y.id === body.id); if (x) { x.name = String(body.name || x.name).slice(0, 40); x.room = String(body.room || '').slice(0, 40); } return ok(snap()); }
   if (a === 'button_run') return ok({ ok: true });
   if (a === 'routine_run') { const r = L.routines.find(x => x.id === body.id); if (r && r.action === 'lights') demoRun(r); return ok({ ...snap(), errors: [] }); }
