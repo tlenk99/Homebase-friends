@@ -21,7 +21,7 @@ async function getCronSecret() {
   return cronSecret;
 }
 
-type Caps = { color: boolean; brightness: [number, number] };
+type Caps = { color: boolean; brightness: [number, number]; white?: [number, number] | null };
 type Light = { household: string; id: string; provider: string; sku: string; device: string; name: string; room: string; caps: Caps;
   is_on: boolean; brightness: number; color: string | null; reachable: boolean; sort: number };
 type Found = Omit<Light, "household" | "sort" | "room"> & { room?: string; state?: boolean };
@@ -29,13 +29,34 @@ type Patch = { on?: boolean; brightness?: number; color?: string };
 type Provider = { list(): Promise<Found[]>; state?(l: Light): Promise<Partial<Light>>; set(l: Light, p: Patch): Promise<void> };
 const PROVIDERS = ["govee", "lifx"];   // pasted keys; Hue connects by signing in
 const NAMES: Record<string, string> = { govee: "Govee", lifx: "LIFX", hue: "Hue" };
-const APP_URL = "https://tlenk99.github.io/Homebase-friends/";
+const APP_URL = Deno.env.get("APP_URL") || "https://tlenk99.github.io/Homebase-friends/";
+// A light's colour is "#rrggbb", or a white shade written as kelvin, like "2700K" (warm), "4000K" (neutral), "6500K" (daylight).
+const WHITE = /^(\d{4})K$/i;
+const kOf = (c: string | null | undefined) => { const m = WHITE.exec(String(c || "")); return m ? Number(m[1]) : 0; };
+const isShade = (c: unknown) => typeof c === "string" && (/^#[0-9a-f]{6}$/i.test(c) || (WHITE.test(c) && kOf(c) >= 1500 && kOf(c) <= 9000));
+/** The RGB a white shade looks like, for lights that only take colours. */
+function kelvinToHex(kelvin: number) {
+  const t = Math.max(1000, Math.min(40000, kelvin)) / 100;
+  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return "#" + [r, g, b].map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("");
+}
+const shadeLabel = (k: number) => (k < 3300 ? "warm white" : k < 5000 ? "neutral white" : "daylight");
 const hex = (n: number) => "#" + Math.max(0, Math.min(0xffffff, Math.round(n))).toString(16).padStart(6, "0");
 
 // ---------- Govee ----------
-function govee(key: string): Provider {
+// Govee allows 10,000 requests a day for each API key. Every request is counted per home (fl_sync.govee_calls);
+// near the limit, sync() reads the lights less often so switching them keeps working.
+const GOVEE_DAILY = 10000;
+async function goveeUsed(household: string, n = 0): Promise<number> {
+  try { const { data } = await admin.rpc("fl_govee_add", { p_household: household, n }); return Number(data) || 0; }
+  catch (e) { console.warn("[lights] govee usage", errText(e)); return 0; }
+}
+function govee(key: string, household: string): Provider {
   const BASE = "https://openapi.api.govee.com/router/api/v1";
   async function req(method: string, path: string, body?: unknown, again = false): Promise<any> {
+    await goveeUsed(household, 1);
     const res = await fetch(BASE + path, { method, headers: { "Govee-API-Key": key, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000) });
     const json = await res.json().catch(() => ({}));
@@ -56,6 +77,7 @@ function govee(key: string): Provider {
           const r = c.parameters && c.parameters.range;
           if (c.instance === "colorRgb") caps.color = true;
           if (c.instance === "brightness" && r) caps.brightness = [Number(r.min) || 0, Number(r.max) || 100];
+          if (c.instance === "colorTemperatureK" && r) caps.white = [Number(r.min) || 2000, Number(r.max) || 9000];
         }
         return { id: "govee:" + d.device, provider: "govee", sku: String(d.sku || ""), device: String(d.device), name: String(d.deviceName || d.sku || "Light"),
           caps, is_on: false, brightness: 100, color: null, reachable: true };
@@ -67,10 +89,10 @@ function govee(key: string): Provider {
       const val = (i: string) => { const c = caps.find((x) => x.instance === i); return c && c.state ? c.state.value : undefined; };
       const [lo, hi] = l.caps.brightness || [1, 100];
       const b = Number(val("brightness"));
-      const rgb = Number(val("colorRgb"));
+      const rgb = Number(val("colorRgb")), kel = Number(val("colorTemperatureK"));
       return { reachable: val("online") !== false, is_on: Number(val("powerSwitch")) === 1,
         brightness: Number.isFinite(b) && val("brightness") !== undefined ? Math.max(1, Math.min(100, Math.round(hi === 100 && lo <= 1 ? b : ((b - lo) / (hi - lo)) * 100))) : l.brightness,
-        color: Number.isFinite(rgb) && val("colorRgb") !== undefined && rgb > 0 ? hex(rgb) : l.color };
+        color: Number.isFinite(kel) && kel > 0 ? `${Math.round(kel)}K` : Number.isFinite(rgb) && val("colorRgb") !== undefined && rgb > 0 ? hex(rgb) : l.color };
     },
     async set(l, p) {
       const cap = (type: string, instance: string, value: number) =>
@@ -81,7 +103,9 @@ function govee(key: string): Provider {
         const [lo, hi] = l.caps.brightness || [1, 100];
         await cap("devices.capabilities.range", "brightness", hi === 100 && lo <= 1 ? p.brightness : Math.round(lo + ((hi - lo) * p.brightness) / 100));
       }
-      if (p.color && l.caps.color) await cap("devices.capabilities.color_setting", "colorRgb", parseInt(p.color.slice(1), 16));
+      const k = kOf(p.color);
+      if (k && l.caps.white) await cap("devices.capabilities.color_setting", "colorTemperatureK", Math.max(l.caps.white[0], Math.min(l.caps.white[1], k)));
+      else if (p.color && l.caps.color) await cap("devices.capabilities.color_setting", "colorRgb", parseInt((k ? kelvinToHex(k) : p.color).slice(1), 16));
     },
   };
 }
@@ -108,9 +132,11 @@ function lifx(token: string): Provider {
         const c = d.color || {};
         return { id: "lifx:" + d.id, provider: "lifx", sku: "", device: String(d.id), name: String(d.label || "Light"),
           room: d.group && d.group.name ? String(d.group.name) : "",
-          caps: { color: !!(d.product && d.product.capabilities && d.product.capabilities.has_color), brightness: [1, 100] as [number, number] },
+          caps: { color: !!(d.product && d.product.capabilities && d.product.capabilities.has_color), brightness: [1, 100] as [number, number],
+            white: d.product && d.product.capabilities && d.product.capabilities.has_variable_color_temp
+              ? [Number(d.product.capabilities.min_kelvin) || 2500, Number(d.product.capabilities.max_kelvin) || 9000] as [number, number] : null },
           is_on: d.power === "on", brightness: Math.max(1, Math.round((Number(d.brightness) || 0) * 100)),
-          color: Number(c.saturation) > 0.05 ? hsbToHex(Number(c.hue) || 0, Number(c.saturation)) : null,
+          color: Number(c.saturation) > 0.05 ? hsbToHex(Number(c.hue) || 0, Number(c.saturation)) : Number(c.kelvin) > 0 ? `${Math.round(Number(c.kelvin))}K` : null,
           reachable: d.connected !== false, state: true };
       });
     },
@@ -118,7 +144,9 @@ function lifx(token: string): Provider {
       const body: Record<string, unknown> = { duration: 0.3 };
       if (p.on === false) body.power = "off"; else if (p.on === true || p.brightness || p.color) body.power = "on";
       if (p.brightness) body.brightness = Math.max(0.01, Math.min(1, p.brightness / 100));
-      if (p.color && l.caps.color) body.color = p.color;
+      const k = kOf(p.color);
+      if (k && l.caps.white) body.color = `kelvin:${Math.max(l.caps.white[0], Math.min(l.caps.white[1], k))} saturation:0`;
+      else if (p.color && l.caps.color) body.color = k ? kelvinToHex(k) : p.color;
       const out = await req("PUT", `/lights/id:${encodeURIComponent(l.device)}/state`, body);
       const r = out && out.results && out.results[0];
       if (r && r.status && r.status !== "ok") throw new Fail(`${l.name} didn't answer (${r.status}). Is it powered on?`, 502);
@@ -201,9 +229,10 @@ function hue(raw: string, household: string): Provider {
         const xy = d.color && d.color.xy;
         return { id: "hue:" + d.id, provider: "hue", sku: d.dimming ? "" : "nodim", device: String(d.id),
           name: String((d.metadata && d.metadata.name) || "Light"), room: roomOf.get(d.owner && d.owner.rid) || "",
-          caps: { color: !!d.color, brightness: [1, 100] as [number, number] },
+          caps: { color: !!d.color, brightness: [1, 100] as [number, number], white: d.color_temperature ? [2000, 6500] as [number, number] : null },
           is_on: !!(d.on && d.on.on), brightness: Math.max(1, Math.round(Number(d.dimming && d.dimming.brightness) || 100)),
-          color: xy && d.color_temperature && d.color_temperature.mirek_valid ? null : xy ? hueColor(Number(xy.x), Number(xy.y)) : null,
+          color: d.color_temperature && d.color_temperature.mirek_valid && d.color_temperature.mirek ? `${Math.round(1e6 / Number(d.color_temperature.mirek) / 50) * 50}K`
+            : xy ? hueColor(Number(xy.x), Number(xy.y)) : null,
           reachable: true, state: true };
       });
     },
@@ -212,7 +241,9 @@ function hue(raw: string, household: string): Provider {
       if (p.on === false) body.on = { on: false };
       else if (p.on === true || p.brightness || p.color) body.on = { on: true };
       if (p.brightness && l.sku !== "nodim") body.dimming = { brightness: p.brightness };
-      if (p.color && l.caps.color) body.color = { xy: hexToXy(p.color) };
+      const k = kOf(p.color);
+      if (k && l.caps.white) body.color_temperature = { mirek: Math.max(153, Math.min(500, Math.round(1e6 / k))) };
+      else if (p.color && l.caps.color) body.color = { xy: hexToXy(k ? kelvinToHex(k) : p.color) };
       await req("PUT", `/light/${encodeURIComponent(l.device)}`, body);
     },
   };
@@ -331,7 +362,7 @@ async function keyFor(household: string, provider: string) {
   return (data as string) || "";
 }
 function make(provider: string, key: string, household: string): Provider {
-  if (provider === "govee") return govee(key);
+  if (provider === "govee") return govee(key, household);
   if (provider === "lifx") return lifx(key);
   if (provider === "hue") return hue(key, household);
   throw new Fail("That brand isn't supported yet.");
@@ -372,10 +403,15 @@ async function merge(household: string, provider: string, found: Found[]) {
 async function sync(household: string, force = false) {
   const { data: s } = await admin.from("fl_sync").select("state_at,providers").eq("household", household).maybeSingle();
   if (!s || (!force && s.state_at && Date.now() - Date.parse(s.state_at) < 20000)) return;
+  const lastRead = s.state_at ? Date.parse(s.state_at) : 0;
   await admin.from("fl_sync").update({ state_at: new Date().toISOString() }).eq("household", household);
   const lights = await loadLights(household);
   for (const p of (s.providers as string[]) || []) {
     const key = await keyFor(household, p); if (!key) continue;
+    if (p === "govee" && !force) {     // near Govee's daily limit: read every 5 minutes, then only when asked
+      const used = await goveeUsed(household);
+      if (used > GOVEE_DAILY * 0.95 || (used > GOVEE_DAILY * 0.8 && Date.now() - lastRead < 300000)) continue;
+    }
     const pv = make(p, key, household);
     try {
       if (p !== "govee" || force) await merge(household, p, await pv.list());
@@ -401,12 +437,12 @@ async function setLight(household: string, l: Light, p: Patch) {
   const patch: Patch = {};
   if (typeof p.on === "boolean") patch.on = p.on;
   if (Number.isFinite(p.brightness)) { patch.brightness = Math.max(1, Math.min(100, Math.round(p.brightness!))); if (patch.on === undefined) patch.on = true; }
-  if (typeof p.color === "string" && /^#[0-9a-f]{6}$/i.test(p.color)) { patch.color = p.color.toLowerCase(); if (patch.on === undefined) patch.on = true; }
+  if (isShade(p.color)) { patch.color = kOf(p.color) ? `${kOf(p.color)}K` : p.color!.toLowerCase(); if (patch.on === undefined) patch.on = true; }
   await make(l.provider, key, household).set(l, patch);
   const next: Partial<Light> = { reachable: true };
   if (patch.on !== undefined) next.is_on = patch.on;
   if (patch.brightness) next.brightness = patch.brightness;
-  if (patch.color && l.caps.color) next.color = patch.color;
+  if (patch.color && (l.caps.color || (kOf(patch.color) && l.caps.white))) next.color = patch.color;
   await admin.from("fl_lights").update(next).eq("household", household).eq("id", l.id);
   Object.assign(l, next);
 }
@@ -464,7 +500,7 @@ function capture(lights: Light[], ids: string[]): Record<string, RPatch> {
     if (!ids.includes(l.id)) continue;
     if (!l.is_on) { out[l.id] = { on: false }; continue; }
     const p: RPatch = { on: true, brightness: l.brightness || 100 };
-    if (l.caps && l.caps.color && l.color) p.color = l.color;
+    if (l.caps && (l.caps.color || l.caps.white) && l.color) p.color = l.color;
     out[l.id] = p;
   }
   return out;
@@ -518,7 +554,10 @@ function looksLike(lights: Light[], want: Record<string, RPatch>) {
     if (p.on === false) return !l.is_on;
     if (!l.is_on) return false;
     if (p.brightness && Math.abs((l.brightness || 100) - p.brightness) > 4) return false;
-    if (p.color && l.caps && l.caps.color && l.color && l.color.toLowerCase() !== p.color.toLowerCase()) return false;
+    if (p.color && l.caps && (l.caps.color || l.caps.white) && l.color) {
+      const a = kOf(p.color), b = kOf(l.color);
+      if (a || b ? !(a && b && Math.abs(a - b) <= 150) : l.color.toLowerCase() !== p.color.toLowerCase()) return false;
+    }
     return true;
   });
 }
@@ -600,7 +639,8 @@ async function saveRoutine(household: string, b: Record<string, any>) {
 
 // ---------- Siri ----------
 const COLORS: Record<string, string> = { red: "#ff0000", orange: "#ff7a00", yellow: "#ffd000", green: "#00c853", blue: "#0050ff", purple: "#8a2be2",
-  pink: "#ff4fa3", teal: "#00b3a4", white: "#ffffff", "warm white": "#ffd9a0", warm: "#ffd9a0" };
+  pink: "#ff4fa3", teal: "#00b3a4", white: "#ffffff", "warm white": "2700K", warm: "2700K", "soft white": "2700K", "neutral white": "4000K",
+  "cool white": "6500K", daylight: "6500K" };
 const norm = (s: string) => s.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9%' ]+/g, " ").replace(/\s+/g, " ").trim();
 /** "Start the Night Lights routine" and "nightlights" read the same. */
 function routineKey(t: string) {
@@ -659,7 +699,7 @@ async function say(household: string, raw: string): Promise<string | null> {
   }
   const errs = await setMany(household, target, p);
   if (errs.length === target.length) return `Couldn't change ${label}: ${errs[0]}`;
-  const what = p.on === false ? "off" : p.color ? `${Object.keys(COLORS).find((k) => COLORS[k] === p.color)}${p.brightness ? ` at ${p.brightness}%` : ""}` : p.brightness ? `to ${p.brightness}%` : "on";
+  const what = p.on === false ? "off" : p.color ? `${kOf(p.color) ? shadeLabel(kOf(p.color)) : Object.keys(COLORS).find((k) => COLORS[k] === p.color)}${p.brightness ? ` at ${p.brightness}%` : ""}` : p.brightness ? `to ${p.brightness}%` : "on";
   return `Turned ${label} ${what}.${errs.length ? ` (${errs.length} didn't answer.)` : ""}`;
 }
 

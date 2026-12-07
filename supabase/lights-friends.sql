@@ -124,3 +124,19 @@ end $$;
 revoke execute on function public.fl_lights_tick() from public, anon, authenticated;
 select cron.unschedule('fl-lights-tick') where exists (select 1 from cron.job where jobname = 'fl-lights-tick');
 select cron.schedule('fl-lights-tick', '* * * * *', $$ select public.fl_lights_tick() $$);
+
+-- ---------- Govee daily usage (added 2026-12-07) ----------
+-- Govee allows 10,000 requests a day per API key. Each home counts its own; near the limit the lights
+-- are read less often, so switching them keeps working.
+alter table public.fl_sync add column if not exists govee_day date;
+alter table public.fl_sync add column if not exists govee_calls integer not null default 0;
+create or replace function public.fl_govee_add(p_household uuid, n integer) returns integer
+language plpgsql security definer set search_path = public as $$
+declare total integer;
+begin
+  update public.fl_sync set govee_calls = case when govee_day = current_date then govee_calls + greatest(n, 0) else greatest(n, 0) end,
+    govee_day = current_date where household = p_household returning govee_calls into total;
+  return coalesce(total, 0);
+end $$;
+revoke execute on function public.fl_govee_add(uuid, integer) from public, anon, authenticated;
+grant execute on function public.fl_govee_add(uuid, integer) to service_role;

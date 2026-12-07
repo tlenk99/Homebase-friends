@@ -179,6 +179,15 @@ function fixtureKind(name, roomKind) {
 const FALLBACK = { lamp: ['lamp', 'floor', 'ceiling'], floor: ['floor', 'lamp', 'ceiling'], ceiling: ['ceiling', 'pendant', 'floor'],
   pendant: ['pendant', 'ceiling', 'floor'], strip: ['strip', 'floor', 'ceiling'], sconce: ['sconce', 'floor', 'ceiling'] };
 const DEFAULT_COLOR = '#ffd39a';
+// a white shade ("2700K") as the colour it looks like
+function shadeHex(c) {
+  const m = /^(\d{4})K$/i.exec(String(c || '')); if (!m) return c;
+  const t = Math.max(1000, Math.min(40000, Number(m[1]))) / 100;
+  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return '#' + [r, g, b].map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
+}
 
 // ---------------------------------------------------------------------------
 // the view
@@ -512,7 +521,7 @@ export function mount3d(host, opts) {
     const old = F.get(l.id);
     if (old) { disposeTree(old.group); old.group.parent?.remove(old.group); }
     const fx = { id: l.id, group: new THREE.Group(), lights: [], emissive: [], halos: [], level: old ? old.level : 0,
-      color: old ? old.color.clone() : new THREE.Color(l.color || DEFAULT_COLOR), target: 0, targetColor: new THREE.Color(), place: p };
+      color: old ? old.color.clone() : new THREE.Color(shadeHex(l.color) || DEFAULT_COLOR), target: 0, targetColor: new THREE.Color(), place: p };
     const { room, kind, x, z } = p;
     const metal = matFor('#3b3f45');
     if (kind === 'lamp' || kind === 'floor') {
@@ -642,11 +651,11 @@ export function mount3d(host, opts) {
     const fx = F.get(l.id);
     if (!fx) return;
     fx.target = l.is_on && l.reachable !== false ? Math.max(0.08, (l.brightness ?? 100) / 100) : 0;
-    fx.targetColor.set(l.color || DEFAULT_COLOR);
+    fx.targetColor.set(shadeHex(l.color) || DEFAULT_COLOR);
     const el = fx.dot.element;
     el.classList.toggle('on', !!l.is_on);
     el.classList.toggle('offline', l.reachable === false);
-    el.style.setProperty('--c', l.color || DEFAULT_COLOR);
+    el.style.setProperty('--c', shadeHex(l.color) || DEFAULT_COLOR);
     el.title = `${l.name}: ${l.reachable === false ? 'not answering' : l.is_on ? 'on' : 'off'}`;
   }
   function stepFx(dt) {
@@ -878,6 +887,7 @@ export function mount3d(host, opts) {
     const d = drag;
     drag = null;
     if (d && !moved && d.label) { opts.onEditRoom?.(d.name); return; }
+    if (d && !moved && d.type === 'light') { opts.onEditLight?.(d.id, !!layout.lights[d.id]); return; }
     if (!d || !moved) return;
     if (d.type === 'light' && Number.isFinite(d.x)) layout.lights[d.id] = { room: d.room, x: +d.x.toFixed(2), z: +d.z.toFixed(2) };
     if (d.type === 'size') {
@@ -1034,6 +1044,14 @@ export function mount3d(host, opts) {
       return true;
     },
     roomHasLights(name) { return roomNames().includes(name); },
+    /** Puts a light back where it started in its room (undoes dragging it). */
+    resetLight(id) {
+      if (!layout.lights || !layout.lights[id]) return false;
+      delete layout.lights[id];
+      rebuild();
+      opts.save?.(JSON.parse(JSON.stringify(layout)));
+      return true;
+    },
     hasRoom(name) { return !!layout.rooms[name]; },
     reset() {
       layout = { v: 1, rooms: autoRooms(roomNames()), lights: {}, plan: null };

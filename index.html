@@ -3132,6 +3132,13 @@ async function loadPlanImage(){
     if(LT.planImg&&LT.h3d) LT.h3d.setPlanImage(LT.planImg);
   }catch(e){}
 }
+/* Reset spot: tap a light while editing the layout to put it back where it started in its room. */
+function openLightSpot(id,moved){
+  const l=((LT.data&&LT.data.lights)||[]).find(x=>x.id===id); if(!l) return;
+  const reset=h('button',{class:'btn primary',type:'button',style:'flex:1',disabled:!moved,onclick:()=>{ if(LT.h3d&&LT.h3d.resetLight(id)) toast('Back in its spot'); closeSheet(); }},'Reset spot');
+  shell(l.name,h('p',{class:'hint',style:'margin:0',text:moved?`Drag ${l.name} to move it, or put it back where it started in ${l.room||'its room'}.`:`Drag ${l.name} to where it really is in the room.`}),
+    h('div',{class:'sheet-foot'},h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Close'),reset));
+}
 /* Rooms by hand: add one (a bathroom or hall with no lights), rename one, or delete one that has no lights. */
 function openRoomSheet(name){
   if(!LT.h3d) return;
@@ -3214,7 +3221,9 @@ function openFloorPlan(){
     h('div',{class:'sheet-foot'},remove||h('span'),h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Close')));
 }
 const PROVIDER_NAMES={govee:'Govee',lifx:'LIFX',hue:'Philips Hue'};
-const LIGHT_COLORS=[['#ffd9a0','Warm white'],['#ffffff','White'],['#ff0000','Red'],['#ff7a00','Orange'],['#00c853','Green'],['#0050ff','Blue'],['#8a2be2','Purple'],['#ff4fa3','Pink']];
+// White shades are kelvin ("2700K"); lights that only do colours get the nearest colour instead.
+const LIGHT_WHITES=[['2700K','Warm white'],['4000K','Neutral white'],['6500K','Daylight']];
+const LIGHT_COLORS=[...LIGHT_WHITES,['#ffffff','White'],['#ff0000','Red'],['#ff7a00','Orange'],['#00c853','Green'],['#0050ff','Blue'],['#8a2be2','Purple'],['#ff4fa3','Pink']];
 async function checkHueReturn(){
   let t=0; try{ t=+localStorage.getItem(LSP+'hue-pending')||0; }catch(e){}
   if(!t||Date.now()-t>20*60000) return;
@@ -3232,7 +3241,14 @@ const RT_ICONS=[['sparkle','spark','Sparkle'],['sun','sun','Sun'],['moon','moon'
 const rtIcon=k=>(RT_ICONS.find(x=>x[0]===k)||RT_ICONS[0])[1];
 const fmtMins=n=>n>=60&&n%60===0?`${n/60} hour${n===60?'':'s'}`:`${n} min`;
 function rtLeft(r){ if(r.action!=='lights'||!r.off_at) return 0; return Math.max(0,Math.ceil((Date.parse(r.off_at)-(Date.now()+(LT.skew||0)))/60000)); }
-const colorName=c=>{ const f=LIGHT_COLORS.find(x=>x[0]===String(c||'').toLowerCase()); return f?f[1].toLowerCase():'color'; };
+const kOfShade=c=>{ const m=/^(\d{4})K$/i.exec(String(c||'')); return m?Number(m[1]):0; };
+const colorName=c=>{ const k=kOfShade(c); if(k) return k<3300?'warm white':k<5000?'neutral white':'daylight';
+  const v=String(c||'').toLowerCase(); if(v==='#ffd9a0') return 'warm white'; const f=LIGHT_COLORS.find(x=>x[0]===v); return f?f[1].toLowerCase():'color'; };
+/** A light colour as CSS: white shades become the colour they look like. */
+function shadeCss(c){ const k=kOfShade(c); if(!k) return c; const t=Math.max(1000,Math.min(40000,k))/100;
+  const r=t<=66?255:329.698727446*Math.pow(t-60,-0.1332047592), g=t<=66?99.4708025861*Math.log(t)-161.1195681661:288.1221695283*Math.pow(t-60,-0.0755148492),
+    b=t>=66?255:t<=19?0:138.5177312231*Math.log(t-10)-305.0447927307;
+  return '#'+[r,g,b].map(x=>Math.round(Math.max(0,Math.min(255,x))).toString(16).padStart(2,'0')).join(''); }
 const lookText=p=>!p||p.on===false?'off':`${p.brightness||100}%`+(p.color?` · ${colorName(p.color)}`:'');
 function routinesSection(d){
   const rs=d.routines||[], lights=d.lights||[];
@@ -3280,10 +3296,10 @@ function openRoutine(r,start){
   const lightsBox=h('div',{class:'card rt-lights'});
   const paintLights=()=>lightsBox.replaceChildren(...lights.map(l=>{
     const on=chosen.has(l.id), saved=r&&r.action==='lights'&&!recap&&r.lights&&r.lights[l.id];
-    const look=saved||(l.is_on?{on:true,brightness:l.brightness,color:l.caps&&l.caps.color?l.color:null}:{on:false});
+    const look=saved||(l.is_on?{on:true,brightness:l.brightness,color:l.caps&&(l.caps.color||l.caps.white)?l.color:null}:{on:false});
     const cb=h('input',{type:'checkbox'}); cb.checked=on;
     cb.onchange=()=>{ if(cb.checked) chosen.add(l.id); else chosen.delete(l.id); paintLights(); };
-    const dot=h('span',{class:'lt-dot'+(on&&look.on!==false?' on':'')}); if(on&&look.on!==false&&look.color) dot.style.background=look.color;
+    const dot=h('span',{class:'lt-dot'+(on&&look.on!==false?' on':'')}); if(on&&look.on!==false&&look.color) dot.style.background=shadeCss(look.color);
     return h('label',null,cb,dot,h('span',null,h('b',{text:l.name}),' ',h('span',{class:'d',text:on?lookText(look):'left as is'})));
   }));
   const chips=h('div',{class:'qchips',role:'group','aria-label':'Turn them off after'});
@@ -3372,6 +3388,7 @@ V.lights={
         toggle:id=>{ const l=((LT.data&&LT.data.lights)||[]).find(x=>x.id===id); if(l) this.act({action:'set',id,on:!l.is_on},()=>{ l.is_on=!l.is_on; }); },
         onRoom:r=>{ LT.room=r; LT.h3d&&LT.h3d.focus(r); this.paint(); },
         onEditRoom:r=>openRoomSheet(r),
+        onEditLight:(id,moved)=>openLightSpot(id,moved),
         save:layout=>saveLayout(layout)});
       LT.h3d.setEditing(LT.editing);
       if(window.HB_CAPTURE) window.__h3d=LT.h3d;
@@ -3455,8 +3472,10 @@ function lightRow(l){
     const range=h('input',{type:'range',min:'1',max:'100',value:String(l.brightness||100),class:'lt-range','aria-label':`${l.name} brightness`});
     range.addEventListener('change',()=>V_.act({action:'set',id:l.id,brightness:Number(range.value)},()=>{l.brightness=Number(range.value);}));
     const extra=h('div',{class:'lt-extra'},range);
-    if(l.caps&&l.caps.color) extra.append(h('div',{class:'lt-colors'},LIGHT_COLORS.map(([c,n])=>{ const b=h('button',{type:'button',class:'lt-sw'+(l.color===c?' on':''),'aria-label':`${l.name}: ${n}`,title:n,
-      onclick:()=>V_.act({action:'set',id:l.id,color:c},()=>{l.color=c;})}); b.style.background=c; return b; })));
+    const swatches=l.caps&&l.caps.color?LIGHT_COLORS:l.caps&&l.caps.white?LIGHT_WHITES:[];
+    const same=(a,b)=>{ const x=kOfShade(a), y=kOfShade(b); return x||y?!!(x&&y&&Math.abs(x-y)<=150):String(a||'').toLowerCase()===String(b||'').toLowerCase(); };
+    if(swatches.length) extra.append(h('div',{class:'lt-colors'},swatches.map(([c,n])=>{ const b=h('button',{type:'button',class:'lt-sw'+(same(l.color,c)?' on':''),'aria-label':`${l.name}: ${n}`,title:n,
+      onclick:()=>V_.act({action:'set',id:l.id,color:c},()=>{l.color=c;})}); b.style.background=shadeCss(c); return b; })));
     box.append(extra);
   }
   return box;
