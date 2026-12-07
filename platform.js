@@ -7,7 +7,9 @@
 const CFG = window.HOMEBASE_CONFIG || {};
 /* The demo (?demo) runs on made-up data in this browser only, with its own storage names. */
 const DEMO = !!window.HB_DEMO;
-const NS = DEMO ? 'hbd-' : 'hbf-';
+/* The owner's own copy of the app (config ownApp) keeps its own storage names, and has no sign-up: one home only. */
+const OWN = !!CFG.ownApp;
+const NS = DEMO ? 'hbd-' : (CFG.storagePrefix || 'hbf-');
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 });
@@ -80,7 +82,7 @@ const friendly = m => /invalid login/i.test(m) ? 'That email and password don\'t
 function showSignIn(message) {
   return new Promise(resolve => {
     // Someone who's been here before goes straight to sign in; a newcomer sees the welcome screen.
-    let mode = message ? 'in' : getIntent() ? 'up' : (() => { try { return localStorage.getItem(NS + 'been-here') ? 'in' : 'welcome'; } catch (e) { return 'welcome'; } })();
+    let mode = message || OWN ? 'in' : getIntent() ? 'up' : (() => { try { return localStorage.getItem(NS + 'been-here') ? 'in' : 'welcome'; } catch (e) { return 'welcome'; } })();
     const s = screen();
     const render = () => {
       if (mode === 'welcome') {
@@ -132,7 +134,7 @@ function showSignIn(message) {
         field('Password', pass, 'auth-pass'),
         err, btn,
         mode === 'in' ? el('button', { class: 'btn ghost', type: 'button', text: 'Forgot password?', onclick: () => { mode = 'forgot'; render(); } }) : null,
-        el('button', { class: 'btn ghost', type: 'button', text: mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in',
+        OWN ? null : el('button', { class: 'btn ghost', type: 'button', text: mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in',
           onclick: () => { if (mode === 'in') { mode = 'welcome'; } else { mode = 'in'; } message = ''; render(); } }));
       const sub = mode === 'in' ? 'Sign in to your home.' :
         intent === 'join' ? 'Make your account. Next you\'ll enter the code your partner sent.' :
@@ -465,7 +467,7 @@ function toErr(e) {
 const idb = (() => {
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((res, rej) => {
-    const r = indexedDB.open('homebase-friends', 1);
+    const r = indexedDB.open(CFG.offlineDb || 'homebase-friends', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('colls');
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
