@@ -58,6 +58,7 @@ Phone mockups for these were made on 2026-12-06 and approved by the owner for th
 | 2026-12-04 | Leaked-password protection | Supabase security check | needs a paid Supabase plan; not pursued |
 | 2026-12-04 | Paid Open-Meteo plan | needed only if the app becomes commercial | not needed today |
 | 2026-12-04 | Two-factor sign-in on the owner's GitHub, Supabase and Gmail; GitHub secret scanning; minimum password length in Supabase | owner's account settings | handed to the owner; status unknown |
+| 2026-12-08 | **Kindle screen** (both apps): a plain black-and-white page for a Kindle Paperwhite's web browser showing Today (late, due today, today's events, next 3 days) with big boxes to tick things done, a Refresh button and Undo. Connected once with a 6-digit code from Settings → Kindle screen on a phone; the Kindle can only see Today and tick things, and can be removed any time. Mockups in project files `mockups/kindle/`. **Not specified yet:** sign-in (code suggested), whether paying a bill can be ticked from the Kindle (suggested no, view only), pet feeding/walks on it (suggested yes), how often it refreshes on its own (suggested every 15 minutes while awake). | owner asked 2026-12-08 | mockups made, waiting on the owner's OK |
 
 ## Open decisions from the 2026-12-05 reviews
 
