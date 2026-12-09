@@ -54,6 +54,7 @@ Phone mockups for these were made on 2026-12-06 and approved by the owner for th
 
 | Added | Idea | Raised because | Status |
 |---|---|---|---|
+| 2026-12-09 | New look for the home (Today) screen, both apps: 4 directions to pick from. A Morning paper (cream paper, serif, your day in one paragraph, plain lists); B Tiles (dark background, bright movable tiles, one-tap Walked/Fed/Nightlights buttons, floating bottom bar); C Timeline (today in time order with a "now" line, work shifts as blocks, sky colors by time of day, bottom bar Today/Calendar/+/Lists/Home); D The two of us (a card per person, Mine/Jordan's/Together, "Ask Jordan" hand-off, sticky-note messages). Mockups: project files mockups/home-screen/ and admin Ideas tab. Not specified yet: which direction (or a mix), bottom bar (keep 6 tabs or 4 + big "+"), light/dark, one-person homes for D | owner doesn't like how the home screen looks and feels | mockups made, waiting on owner's pick |
 | 2026-12-04 | Bot check (Cloudflare Turnstile) on sign-up | free security improvement | offered, owner hasn't decided |
 | 2026-12-04 | Content Security Policy for the page | free security improvement | offered, owner hasn't decided |
 | 2026-12-04 | Leaked-password protection | Supabase security check | needs a paid Supabase plan; not pursued |
