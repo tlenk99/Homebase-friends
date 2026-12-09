@@ -187,7 +187,9 @@ window.supabase = { createClient: () => {
         return { data: { ...HOME }, error: null };
       }
       if (table === 'members') {
-        if (st.upd) return { data: null, error: null };
+        if (st.upd) { const m = MEMBERS.find(x => st.f.every(([k, v]) => x[k] === v));
+          if (m && st.upd.color && MEMBERS.some(x => x !== m && x.color.toLowerCase() === String(st.upd.color).toLowerCase())) return { data: null, error: { message: 'duplicate key value violates unique constraint' } };
+          if (m) Object.assign(m, st.upd); return { data: null, error: null }; }
         const r = MEMBERS.filter(x => st.f.every(([k, v]) => x[k] === v)).map(x => ({ ...x }));
         return st.one ? { data: r[0] || null, error: null } : { data: r, error: null };
       }
