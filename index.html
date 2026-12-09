@@ -2092,6 +2092,9 @@ function openFeatures(){
 /* WHAT'S NEW: after an update people will notice, a short sheet shows once on each phone; past updates stay in Home & account. */
 // An entry or item can be for one app only: app:'own' / 'friends' on an entry, or a third item field 'own' / 'friends'.
 const NEWS=[
+  {v:'2026-12-09d',date:'December 9, 2026',title:'Know when tasks get added',items:[
+    ['bell','New task alerts: get an alert whenever the other person adds a task or chore, not just ones for you. It starts off, so turn it on in Alerts if you want it.','','pair']],
+    go:{label:'Show me',fn:()=>openAlerts('added'),pair:true}},
   {v:'2026-12-09c',date:'December 9, 2026',title:'A color for each person',items:[
     ['palette','Everyone in your home now has their own color, so you can tell at a glance whose shift, plan or chore it is. The calendar colors things by person; things for both of you are gray.'],
     ['camera','Pick your color and add a profile photo: tap the faces at the top, then Color & photo. Nobody in a home can have the same color.']]},
@@ -2509,7 +2512,7 @@ async function refreshPushStatus(){ try{ S.pushStatus=window.homebase?await wind
 /* each person's alert settings, stored at alertprefs/<their id>; the alert service reads the same shape */
 const ALERT_DEFAULTS={morning:{on:true,time:'08:00'},petAm:{on:true,time:'10:00'},petPm:{on:true,time:'19:00'},
   bills:{on:true,time:'18:00'},date:{on:true,before:120},big:{on:true,days:7},checkin:{on:true,time:'09:00'},week:{on:true,day:0,time:'18:00'},
-  note:true,datePlanned:true,assigned:true,liked:false,quiet:{on:true,from:'22:00',to:'06:00'},done:{on:false,mode:'each',time:'20:00'}};
+  note:true,datePlanned:true,assigned:true,liked:false,quiet:{on:true,from:'22:00',to:'06:00'},done:{on:false,mode:'each',time:'20:00'},added:false};
 function mergePrefs(p){ const o=JSON.parse(JSON.stringify(ALERT_DEFAULTS));
   for(const [k,v] of Object.entries(p||{})) if(k in o) o[k]=v&&typeof v==='object'&&!Array.isArray(v)?{...o[k],...v}:v; return o; }
 const TIME_OPTS=[]; for(let m=0;m<1440;m+=15){ const t=`${pad(Math.floor(m/60))}:${pad(m%60)}`; TIME_OPTS.push([t,fmtTime(t)]); }
@@ -2584,6 +2587,7 @@ async function openAlerts(focus){
       (()=>{ const v=prefs.done.mode==='wrap'?'wrap-'+prefs.done.time:'each', x=sel(DONE_OPTS,v,'When to tell you',val=>{ if(val==='each') prefs.done.mode='each'; else { prefs.done.mode='wrap'; prefs.done.time=val.slice(5); } save(); });
         if(!DONE_OPTS.some(o=>o[0]===v)) x.prepend(h('option',{value:v,text:fmtTime(prefs.done.time)+' wrap-up'})), x.value=v;
         const r=row('Finishes a task or chore','Right away, or one alert in the evening','done',x); r.id='alert-done'; return r; })(),
+      (()=>{ const r=row('Adds a task or chore','Any task, not just ones for you','added'); r.id='alert-added'; return r; })(),
       row('Adds something for you','A task or calendar item','assigned'),
       row('Likes your note','','liked')),
     group('Quiet hours',row('Hold alerts overnight','They arrive when quiet hours end','quiet',quietSel)),
@@ -2600,7 +2604,7 @@ async function openAlerts(focus){
     h('p',{class:'hint',style:'margin:0 2px',text:partner?`These are just for you. ${pname}'s settings are separate.`:'These are just for you.'}));
   shell('Alerts',box,h('div',{style:'height:calc(12px + env(safe-area-inset-bottom,0px))'}));
   paintStatus();
-  if(focus==='done'){ const r=document.getElementById('alert-done'); if(r) setTimeout(()=>{ r.scrollIntoView({behavior:'smooth',block:'center'}); r.classList.add('flash'); },350); }
+  if(focus){ const r=document.getElementById('alert-'+focus); if(r) setTimeout(()=>{ r.scrollIntoView({behavior:'smooth',block:'center'}); r.classList.add('flash'); },350); }
 }
 /* ---------- weather on the Today summary card (Open-Meteo: free, no account) ---------- */
 function wxSummary(w){
