@@ -524,17 +524,21 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .banner svg{width:18px;height:18px;flex:none;color:var(--warn);margin-top:1px}
 
 /* tab bar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:8;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);
-  padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
-.tabbar .in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr)}
-.tab{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;font-size:11px;font-weight:600;color:var(--muted);border-radius:10px}
+.tabbar{position:fixed;z-index:8;left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));
+  max-width:560px;margin:0 auto;border-radius:32px;padding:5px 6px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid color-mix(in srgb,var(--line) 70%,transparent);box-shadow:0 10px 30px rgba(10,20,30,.16)}
+.tabbar .in{display:flex;align-items:center}
+.tab{flex:1;min-width:0;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;font-size:10.5px;font-weight:600;color:var(--muted);border-radius:12px;white-space:nowrap}
 .tab svg{width:22px;height:22px}
+.tab-add{flex:none;width:56px;height:56px;margin:-22px 4px 0;border-radius:50%;border:4px solid var(--bg);background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;
+  box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 45%,transparent);padding:0}
+.tab-add svg{width:26px;height:26px}.tab-add:disabled{opacity:.45;box-shadow:none}
 .tab[aria-current="page"]{color:var(--accent)}
 .tab.us[aria-current="page"]{color:var(--heart)}
 .fab{position:fixed;z-index:7;right:max(16px,calc(env(safe-area-inset-right,0px) + 16px));bottom:calc(80px + env(safe-area-inset-bottom,0px));
   width:56px;height:56px;border-radius:18px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 40%,transparent)}
 .fab svg{width:26px;height:26px}
-.fab[hidden]{display:none}
+.fab[hidden],.fab{display:none}   /* the + now sits in the middle of the tab bar (Dec 11) */
 @media (min-width:700px){.fab{right:calc(50% - 320px)}}
 
 /* sheet */
@@ -593,7 +597,7 @@ input[type=file]{font-size:14px;max-width:100%}
 .answer dl{margin:0;display:grid;gap:4px}
 .answer dt{font-size:12px;font-weight:600;color:var(--muted);margin-top:4px}
 .answer dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-.tab-ic{display:grid;place-items:center;width:54px;height:30px;border-radius:999px;transition:background .15s}
+.tab-ic{display:grid;place-items:center;width:46px;height:28px;border-radius:999px;transition:background .15s}
 .tab[aria-current="page"] .tab-ic{background:var(--accent-soft)}
 .tab.us[aria-current="page"] .tab-ic{background:var(--heart-soft)}
 
@@ -831,8 +835,9 @@ body.pic-home .pic-rest .section-head h2{color:#fff;text-shadow:0 1px 2px rgba(0
 body.pic-home .pic-rest .section-head .link{color:#fff;text-decoration:underline;text-underline-offset:3px}
 body.pic-home .pic-rest .quick-note,body.pic-home .pic-rest>.hint,body.pic-home .pic-rest .section>.hint{color:rgba(255,255,255,.88)}
 body.pic-home .pic-rest .btn-row .btn{background:rgba(20,10,30,.28);border-color:rgba(255,255,255,.35);color:#fff}
-body.pic-home .tabbar{background:rgba(18,10,32,.86);border-top-color:rgba(255,255,255,.16);-webkit-backdrop-filter:none;backdrop-filter:none;transition:background .25s}
-body.pic-home.pic-top .tabbar{background:linear-gradient(rgba(15,8,30,.2),rgba(15,8,30,.5))}
+body.pic-home .tabbar{background:rgba(18,10,32,.86);border-color:rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.3);-webkit-backdrop-filter:none;backdrop-filter:none;transition:background .25s}
+body.pic-home.pic-top .tabbar{background:rgba(25,15,40,.32)}
+body.pic-home .tab-add{border-color:rgba(255,255,255,.9)}
 body.pic-home .tab{color:rgba(255,255,255,.78)}
 body.pic-home .tab[aria-current="page"],body.pic-home .tab.us[aria-current="page"]{color:#fff}
 body.pic-home .tab[aria-current="page"] .tab-ic{background:rgba(255,255,255,.2)}
@@ -1432,7 +1437,7 @@ function picPaint(hero){
 }
 /** The picture fills the screen from where it starts to the bottom; its buttons stay above the tab bar. */
 function picFit(hero){ if(!hero.isConnected) return; const top=Math.round(hero.getBoundingClientRect().top+window.scrollY), bar=document.querySelector('.tabbar');
-  hero.style.minHeight=`calc(100svh - ${top}px)`; hero.style.paddingBottom=`${(bar?bar.offsetHeight:78)+18}px`; }   // the cards start below the see-through tab bar
+  hero.style.minHeight=`calc(100svh - ${top}px)`; hero.style.paddingBottom=`${(bar?Math.max(0,window.innerHeight-bar.getBoundingClientRect().top):86)+18}px`; }   // the cards start below the see-through tab bar
 function openHomeScreen(){
   const box=h('div',{style:'display:flex;flex-direction:column;gap:16px'});
   const paint=()=>{
@@ -4078,7 +4083,13 @@ function openLightsConnect(which){
 
 /* ---------- shell rendering ---------- */
 const TABS=[['today','Today','home'],['calendar','Calendar','cal'],['lists','Lists','list'],['bills','Bills','bill'],['lights','Lights','bulb'],['us','Us','heart']];
-function renderTabs(){ $('tabs').replaceChildren(...TABS.filter(([k])=>tabOn(k)).map(([k,l,ic])=>[k,k==='us'&&SOLO()?'Me':l,ic]).map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l))); }
+function renderTabs(){ const tabs=TABS.filter(([k])=>tabOn(k)).map(([k,l,ic])=>[k,k==='us'&&SOLO()?'Me':l,ic]).map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l));
+  const add=h('button',{class:'tab-add',type:'button','aria-label':'Add',onclick:addAction},icon('plus')); add.disabled=!S.canWrite;
+  const half=Math.ceil(tabs.length/2); $('tabs').replaceChildren(...tabs.slice(0,half),add,...tabs.slice(half)); }
+/** The + in the middle of the tab bar adds what fits the open tab; on Lights it offers a routine or more lights. */
+function addAction(){ if(S.tab!=='lights') return fabAction();
+  chooser('Add',[S.canWrite?{label:'Routine',desc:'Set several lights with one tap',icon:'bulb',fn:()=>openRoutine(null)}:null,
+    {label:'Lights',desc:'Connect Govee, LIFX, Hue or Alexa',icon:'plus',fn:()=>openLightsConnect()}].filter(Boolean)); }
 function renderBanner(){
   const w=$('bannerWrap'); w.replaceChildren(); let msg='';
   if(window.homebase&&window.homebase.isOffline()) msg="You're offline. Showing your last saved copy; changes need a connection.";
@@ -4110,7 +4121,7 @@ function schedule(){ if(raf) return; raf=requestAnimationFrame(()=>{raf=0;update
 function update(){
   renderBanner(); renderFaces(); renderBrand();
   try{ V[S.tab].update(); }catch(e){ console.error(e); }
-  $('fab').hidden=!S.canWrite||S.tab==='lights'; refreshProfiles(); updateBadge();
+  $('fab').hidden=true; const add=document.querySelector('.tab-add'); if(add) add.disabled=!S.canWrite; refreshProfiles(); updateBadge();
   $('alertBtn').classList.toggle('off-dot',S.pushStatus==='off'||S.pushStatus==='install');   // a red dot while alerts are off on this phone
 }
 /** "Alex's Homebase": the name of whoever is signed in on this phone. */
