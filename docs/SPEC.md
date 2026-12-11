@@ -63,8 +63,9 @@ A shared household app for a couple, or for one person living alone. It runs in 
 
 ## 4. Alerts
 
+- **No quiet hours (removed 2026-12-11, owner's choice):** every alert is sent the moment it is due; nothing is held overnight. Old `quiet` values in `alertprefs` are ignored.
 - **Instant:** the database triggers `docs_notify` (new notes, tasks, events) and `docs_like` (a like) call the `notify` function. Alerts only go to people who live in that home.
-- **Done alerts (both apps, off by default):** Alerts → "Right away, when <partner>…" → Finishes a task or chore, with a picker: Each one, or a wrap-up at 6–10 PM (default 8 PM). Pref `done: {on, mode: 'each'|'wrap', time}`. The trigger `docs_done` (a task ticked off, or a repeating one moved on; never groceries) calls `notify` type `done`, which waits 10 seconds and checks the task again, so Undo stops the alert. Any task or chore counts, whoever it belongs to. The wrap-up runs in the 15-minute tick and lists what each other person finished that day (`doneAt`/`lastDoneAt` in the home's time zone). Quiet hours hold both. Not in one-person homes or when To-do is switched off.
+- **Done alerts (both apps, off by default):** Alerts → "Right away, when <partner>…" → Finishes a task or chore, with a picker: Each one, or a wrap-up at 6–10 PM (default 8 PM). Pref `done: {on, mode: 'each'|'wrap', time}`. The trigger `docs_done` (a task ticked off, or a repeating one moved on; never groceries) calls `notify` type `done`, which waits 10 seconds and checks the task again, so Undo stops the alert. Any task or chore counts, whoever it belongs to. The wrap-up runs in the 15-minute tick and lists what each other person finished that day (`doneAt`/`lastDoneAt` in the home's time zone). Not in one-person homes or when To-do is switched off.
 - **New task alerts (both apps, off by default):** Alerts → Adds a task or chore (pref `added`). When someone adds any task or chore (not groceries), each other person who turned it on gets "Jordan added a task/chore". If the task is for them and "Adds something for you" is on, they get only "New task for you", never both.
 - **Timed:** `pg_cron` runs `notify_tick()` every 15 minutes: the morning summary, pet reminders (dogs get walk reminders), bills due tomorrow, free trials 2 days before the cancel-before date, **your week ahead** (Sunday 6 PM by default: the next 7 days of shifts, big days, plans, bills and to-dos), date night and big-day heads-ups, autopay. Each person sets their own times and switches (`docs` path `alertprefs/<user>`). `sent_log` stops repeats. Each home is handled on its own, so a problem in one home doesn't stop the others.
 - **Clean-up** (in the same 15-minute job): `sent_log` after 30 days, `push_log` (each push and the push service's answer) after 14 days, pg_cron's own run log after 2 days.
@@ -76,7 +77,7 @@ A shared household app for a couple, or for one person living alone. It runs in 
 - **Relational tables:**
   - homes and people: households, members, invites (legacy), join_codes, join_attempts, reset_codes
   - site: site_admins, site_settings
-  - alerts: push_subs, sent_log, push_log, held_alerts
+  - alerts: push_subs, sent_log, push_log, held_alerts (empty and unused since quiet hours were removed on 2026-12-11)
   - private links: user_tokens
   - lights: fl_lights, fl_buttons, fl_routines, fl_sync (layout, plan_image)
   - unused leftovers from the original app, all empty: lights, light_home, light_routines, light_links, light_events, light_usage, invites, legacy_ids (**open decision:** remove)
