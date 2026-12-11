@@ -188,7 +188,14 @@ button{cursor:pointer}
 .rt.edit{outline:2px dashed var(--accent);outline-offset:-4px}
 .rt:disabled{opacity:.6}
 .rt-say{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--accent-soft);font-size:14px}
-.rt-say svg{width:18px;height:18px;flex:none;margin-top:2px;color:var(--accent)}
+.rt-say{display:block;background:none;padding:2px 2px 0;color:var(--muted)}.rt-say summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;color:var(--accent);list-style:none}.rt-say summary::-webkit-details-marker{display:none}
+.rt-say svg{width:16px;height:16px;flex:none;color:var(--accent)}.rt-say>span{display:block;margin-top:6px;color:var(--ink)}
+.lt-bright{display:flex;align-items:center;gap:10px}.lt-bright .lt-range{flex:1;min-width:0}
+.lt-cbtn{gap:7px;flex:none}.lt-cdot{width:16px;height:16px;border-radius:50%;border:1px solid var(--line);flex:none}
+.lc-h{display:block;margin:4px 0 10px}.lc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px;margin-bottom:16px}
+.lc-sw{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;padding:0;font:600 13px var(--font-body);color:var(--ink);position:relative;cursor:pointer}
+.lc-sw i{width:52px;height:52px;border-radius:50%;border:3px solid transparent;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}.lc-sw.on i{border-color:var(--ink)}
+.lc-any{background:conic-gradient(#f33,#fd3,#3e5,#3dd,#36f,#c3f,#f33)}.lc-sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .rt-icons{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
 .rt-icons button{flex:none;width:46px;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);display:grid;place-items:center;padding:0}
 .rt-icons button svg{width:22px;height:22px}
@@ -451,6 +458,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-
 .cal-head h2{flex:1;margin:0 0 0 6px;font-family:var(--font-display);font-size:20px;font-weight:700}
 .icon-btn{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0}
 .icon-btn svg{width:18px;height:18px}
+.icon-btn.off-dot{position:relative}.icon-btn.off-dot::after{content:"";position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:var(--bad);border:2px solid var(--bg)}
+.ag{display:flex;flex-direction:column}
+.ag-top{text-align:center;padding:4px 4px 12px}.ag-top h3{font:700 22px/1.2 var(--font-display);margin:12px 0 4px}.ag-top p{color:var(--muted);margin:0}
+.ag-bell{width:60px;height:60px;border-radius:18px;background:var(--accent-soft);color:var(--accent);display:inline-grid;place-items:center}.ag-bell svg{width:28px;height:28px}
+.ag-step{display:flex;gap:14px;align-items:flex-start;padding:12px 2px;border-top:1px solid var(--line)}
+.ag-step b{display:block;font-size:16px}.ag-step span:not(.ag-n){font-size:14px;color:var(--muted)}
+.ag-n{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;background:var(--surface-2)}.ag-n.on{background:var(--accent);color:var(--accent-ink)}.ag-n svg{width:16px;height:16px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 6px 10px}
 .cal .dow{font-size:11px;font-weight:600;color:var(--muted);text-align:center;padding:4px 0;letter-spacing:.04em}
 .day{aspect-ratio:1/1.05;max-width:100%;border:0;background:transparent;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:6px 0 0;gap:4px;font-variant-numeric:tabular-nums;font-weight:500}
@@ -808,6 +822,20 @@ body.pic-home.pic-top .fab{opacity:0;pointer-events:none}
 .pic-rest{background:var(--bg);border-radius:28px 28px 0 0;margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px))) 0 calc(-1 * max(16px,env(safe-area-inset-right,0px)));
   padding:16px max(16px,env(safe-area-inset-right,0px)) calc(150px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));min-height:70vh;color:var(--ink)}
 .pic-rest>.pic-grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 6px}
+/* Picture all the way down: under the picture the cards float on it (no white page), and the tab bar goes see-through.
+   No backdrop blur on the cards: a fixed picture under many blurred cards makes iPhones stutter while scrolling. */
+body.pic-home .pic-rest{background:transparent}
+body.pic-home .pic-rest>.pic-grab{background:rgba(255,255,255,.55)}
+body.pic-home .pic-rest .card,body.pic-home .pic-rest .quick input{background:color-mix(in srgb,var(--surface) 90%,transparent);color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.14)}
+body.pic-home .pic-rest .section-head h2{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.22)}
+body.pic-home .pic-rest .section-head .link{color:#fff;text-decoration:underline;text-underline-offset:3px}
+body.pic-home .pic-rest .quick-note,body.pic-home .pic-rest>.hint,body.pic-home .pic-rest .section>.hint{color:rgba(255,255,255,.88)}
+body.pic-home .pic-rest .btn-row .btn{background:rgba(20,10,30,.28);border-color:rgba(255,255,255,.35);color:#fff}
+body.pic-home .tabbar{background:rgba(18,10,32,.86);border-top-color:rgba(255,255,255,.16);-webkit-backdrop-filter:none;backdrop-filter:none;transition:background .25s}
+body.pic-home.pic-top .tabbar{background:linear-gradient(rgba(15,8,30,.2),rgba(15,8,30,.5))}
+body.pic-home .tab{color:rgba(255,255,255,.78)}
+body.pic-home .tab[aria-current="page"],body.pic-home .tab.us[aria-current="page"]{color:#fff}
+body.pic-home .tab[aria-current="page"] .tab-ic{background:rgba(255,255,255,.2)}
 /* the Home screen sheet */
 .hs-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .hs-opt{border:2px solid var(--line);border-radius:18px;background:var(--surface);padding:10px;text-align:left;font:inherit;color:inherit;display:flex;flex-direction:column;gap:8px}
@@ -1402,9 +1430,9 @@ function picPaint(hero){
   picFit(hero); setTimeout(()=>picFit(hero),400);   // again once banners have settled
   picApplyBg();
 }
-/** The picture fills the screen from where it starts down to the tab bar. */
+/** The picture fills the screen from where it starts to the bottom; its buttons stay above the tab bar. */
 function picFit(hero){ if(!hero.isConnected) return; const top=Math.round(hero.getBoundingClientRect().top+window.scrollY), bar=document.querySelector('.tabbar');
-  hero.style.minHeight=`calc(100svh - ${top}px - ${bar?bar.offsetHeight:78}px)`; }
+  hero.style.minHeight=`calc(100svh - ${top}px)`; hero.style.paddingBottom=`${(bar?bar.offsetHeight:78)+18}px`; }   // the cards start below the see-through tab bar
 function openHomeScreen(){
   const box=h('div',{style:'display:flex;flex-direction:column;gap:16px'});
   const paint=()=>{
@@ -2718,7 +2746,26 @@ function openPetEdit(day,part,kind){
 }
 /* ---------- alerts & account (standalone app) ---------- */
 S.pushStatus=null;
-async function refreshPushStatus(){ try{ S.pushStatus=window.homebase?await window.homebase.push.status():'unsupported'; }catch(e){ S.pushStatus='unsupported'; } schedule(); }
+async function refreshPushStatus(){ try{ S.pushStatus=window.homebase?await window.homebase.push.status():'unsupported'; }catch(e){ S.pushStatus='unsupported'; } schedule();
+  if(S.pushStatus==='off'&&!lsGet(LSP+'alerts-guide','')) setTimeout(()=>{ if(!document.querySelector('.sheet,.tip')) openAlertsGuide(); },1800); }
+/** Shown once on a phone that can get alerts but hasn't turned them on: three steps and one button. */
+function openAlertsGuide(){
+  lsSet(LSP+'alerts-guide','seen');
+  const hb=window.homebase, st=S.pushStatus, note=h('p',{class:'form-err',role:'alert'});
+  const step=(n,t,d,done)=>h('div',{class:'ag-step'},h('span',{class:'ag-n'+(done?' on':'')},done?icon('check'):String(n)),h('div',null,h('b',{text:t}),h('span',{text:d})));
+  const what=[ 'your morning summary', HAS_PET?`${PET}'s reminders`:null, featOn('bills')?'bills due':null, SOLO()?null:'notes' ].filter(Boolean);
+  const body=h('div',{class:'ag'},
+    h('div',{class:'ag-top'},h('span',{class:'ag-bell'},icon('bell')),h('h3',{text:'Alerts are off on this phone'}),
+      h('p',{text:`So you're missing ${what.slice(0,-1).join(', ')}${what.length>1?' and ':''}${what[what.length-1]}.`})),
+    step(1,'Open Homebase from your Home Screen',st==='install'?'In Safari, tap Share, then Add to Home Screen. iPhones only send alerts to apps there.':'Done. Alerts only work from there.',st!=='install'),
+    step(2,'Tap Turn on alerts','Then tap Allow when your phone asks.'),
+    step(3,'Pick what you want','Morning summary, pet, bills, notes. Change it any time in Alerts.'),note);
+  const go=st==='install'?h('button',{class:'btn primary',type:'button',onclick:()=>{ closeSheet(); openAlerts(); }},'Show me how')
+    :h('button',{class:'btn primary',type:'button',onclick:async ev=>{ ev.currentTarget.disabled=true;
+      try{ await hb.push.enable(); closeSheet(); toast('Alerts are on'); await refreshPushStatus(); openAlerts(); }
+      catch(e){ ev.currentTarget.disabled=false; note.textContent=String(e&&e.message)==='blocked'?'Alerts were blocked. Allow them in Settings → Notifications → Homebase.':"Alerts weren't turned on. Try again."; } }},icon('bell'),'Turn on alerts');
+  shell('Turn on alerts',body,h('div',{class:'sheet-foot'},h('button',{class:'btn ghost',type:'button',onclick:closeSheet},'Not now'),go));
+}
 /* each person's alert settings, stored at alertprefs/<their id>; the alert service reads the same shape */
 const ALERT_DEFAULTS={morning:{on:true,time:'08:00'},petAm:{on:true,time:'10:00'},petPm:{on:true,time:'19:00'},
   bills:{on:true,time:'18:00'},date:{on:true,before:120},big:{on:true,days:7},checkin:{on:true,time:'09:00'},week:{on:true,day:0,time:'18:00'},
@@ -3664,8 +3711,9 @@ function openFloorPlan(){
 }
 const PROVIDER_NAMES={govee:'Govee',lifx:'LIFX',hue:'Philips Hue'};
 // White shades are kelvin ("2700K"); lights that only do colours get the nearest colour instead.
-const LIGHT_WHITES=[['2700K','Warm white'],['4000K','Neutral white'],['6500K','Daylight']];
-const LIGHT_COLORS=[...LIGHT_WHITES,['#ffffff','White'],['#ff0000','Red'],['#ff7a00','Orange'],['#00c853','Green'],['#0050ff','Blue'],['#8a2be2','Purple'],['#ff4fa3','Pink']];
+const LIGHT_WHITES=[['2200K','Candle'],['2700K','Warm white'],['4000K','Neutral white'],['6500K','Daylight']];
+const LIGHT_COLORS=[...LIGHT_WHITES,['#ff6a2b','Sunset'],['#ff3d7a','Rose'],['#9b5cff','Lavender'],['#00c2a8','Teal'],['#2f6bff','Ocean'],['#2ebd4e','Forest'],['#ffb000','Gold'],['#ff0000','Red']];
+const LIGHT_OLD=[['#ffffff','White'],['#ff7a00','Orange'],['#00c853','Green'],['#0050ff','Blue'],['#8a2be2','Purple'],['#ff4fa3','Pink']];   // names for colors saved before Dec 11
 async function checkHueReturn(){
   let t=0; try{ t=+localStorage.getItem(LSP+'hue-pending')||0; }catch(e){}
   if(!t||Date.now()-t>20*60000) return;
@@ -3684,8 +3732,8 @@ const rtIcon=k=>(RT_ICONS.find(x=>x[0]===k)||RT_ICONS[0])[1];
 const fmtMins=n=>n>=60&&n%60===0?`${n/60} hour${n===60?'':'s'}`:`${n} min`;
 function rtLeft(r){ if(r.action!=='lights'||!r.off_at) return 0; return Math.max(0,Math.ceil((Date.parse(r.off_at)-(Date.now()+(LT.skew||0)))/60000)); }
 const kOfShade=c=>{ const m=/^(\d{4})K$/i.exec(String(c||'')); return m?Number(m[1]):0; };
-const colorName=c=>{ const k=kOfShade(c); if(k) return k<3300?'warm white':k<5000?'neutral white':'daylight';
-  const v=String(c||'').toLowerCase(); if(v==='#ffd9a0') return 'warm white'; const f=LIGHT_COLORS.find(x=>x[0]===v); return f?f[1].toLowerCase():'color'; };
+const colorName=c=>{ const k=kOfShade(c); if(k) return k<2500?'candle':k<3300?'warm white':k<5000?'neutral white':'daylight';
+  const v=String(c||'').toLowerCase(); if(v==='#ffd9a0') return 'warm white'; const f=LIGHT_COLORS.concat(LIGHT_OLD).find(x=>x[0]===v); return f?f[1].toLowerCase():'color'; };
 /** A light colour as CSS: white shades become the colour they look like. */
 function shadeCss(c){ const k=kOfShade(c); if(!k) return c; const t=Math.max(1000,Math.min(40000,k))/100;
   const r=t<=66?255:329.698727446*Math.pow(t-60,-0.1332047592), g=t<=66?99.4708025861*Math.log(t)-161.1195681661:288.1221695283*Math.pow(t-60,-0.0755148492),
@@ -3716,7 +3764,7 @@ function routinesSection(d){
   });
   if(S.canWrite&&rs.length<24&&!LT.rtEdit) grid.append(h('button',{type:'button',class:'rt new',onclick:()=>openRoutine(null)},icon('plus'),h('b',{text:'New'}),h('small',{text:'routine'})));
   const offName=(rs.find(r=>r.action==='lights')||{}).name;
-  const body=h('div',null,grid,rs.length?h('div',{class:'rt-say'},icon('chat'),h('span',null,'Say ',h('b',{text:'"Update Homebase"'}),' to Siri, then ',h('b',{text:`"${rs[0].name}"`}),' to run one',
+  const body=h('div',null,grid,rs.length?h('details',{class:'rt-say'},h('summary',null,icon('chat'),'Works with Siri'),h('span',null,'Say ',h('b',{text:'"Update Homebase"'}),' to Siri, then ',h('b',{text:`"${rs[0].name}"`}),' to run one',
     offName?h('span',null,', or ',h('b',{text:`"turn off ${offName}"`})):null,'.')):
     h('p',{class:'hint',style:'margin:8px 2px 0',text:'Set several lights at once with one tap, or with Siri. Add a timer to turn them off later.'}));
   const act=rs.length&&S.canWrite?h('button',{class:'link',type:'button',onclick:()=>{ LT.rtEdit=!LT.rtEdit; V.lights.paint(); }},LT.rtEdit?'Done':'Edit'):null;
@@ -3925,11 +3973,24 @@ function lightRow(l){
     const extra=h('div',{class:'lt-extra'},range);
     const swatches=l.caps&&l.caps.color?LIGHT_COLORS:l.caps&&l.caps.white?LIGHT_WHITES:[];
     const same=(a,b)=>{ const x=kOfShade(a), y=kOfShade(b); return x||y?!!(x&&y&&Math.abs(x-y)<=150):String(a||'').toLowerCase()===String(b||'').toLowerCase(); };
-    if(swatches.length) extra.append(h('div',{class:'lt-colors'},swatches.map(([c,n])=>{ const b=h('button',{type:'button',class:'lt-sw'+(same(l.color,c)?' on':''),'aria-label':`${l.name}: ${n}`,title:n,
-      onclick:()=>V_.act({action:'set',id:l.id,color:c},()=>{l.color=c;})}); b.style.background=shadeCss(c); return b; })));
+    if(swatches.length){   // one color button; the choices open in a sheet (Dec 11: ten dots on every light was busy)
+      const dot=h('i',{class:'lt-cdot'}); dot.style.background=l.color?shadeCss(l.color):'var(--surface-2)';
+      const nm=l.color?colorName(l.color):'Color'; const cb=h('button',{type:'button',class:'btn small lt-cbtn','aria-label':`${l.name} color: ${nm}`,onclick:()=>openLightColor(l,swatches,same)},dot,nm[0].toUpperCase()+nm.slice(1));
+      extra.replaceChildren(h('div',{class:'lt-bright'},range,cb)); }
     box.append(extra);
   }
   return box;
+}
+/** The color choices for one light: named whites, then colors (and any color, for color lights). */
+function openLightColor(l,swatches,same){
+  const V_=V.lights, pick=c=>{ closeSheet(); V_.act({action:'set',id:l.id,color:c},()=>{l.color=c;}); };
+  const sw=([c,n])=>{ const i=h('i'); i.style.background=shadeCss(c); return h('button',{type:'button',class:'lc-sw'+(same(l.color,c)?' on':''),'aria-pressed':String(same(l.color,c)),onclick:()=>pick(c)},i,n); };
+  const kids=[h('b',{class:'lc-h',text:'Whites'}),h('div',{class:'lc-grid'},swatches.filter(x=>kOfShade(x[0])).map(sw))];
+  const cols=swatches.filter(x=>!kOfShade(x[0]));
+  if(cols.length){ const any=h('input',{type:'color',value:/^#[0-9a-f]{6}$/i.test(l.color||'')?l.color:'#ff6a2b','aria-label':'Any color'});
+    any.addEventListener('change',()=>pick(any.value.toLowerCase()));
+    const ai=h('i',{class:'lc-any'}); kids.push(h('b',{class:'lc-h',text:'Colors'}),h('div',{class:'lc-grid'},cols.map(sw),h('label',{class:'lc-sw'},ai,'Any',any))); }
+  shell(l.name,h('div',null,kids));
 }
 async function hideLight(x,hide){
   try{ LT.data=await lightsCall({action:'hide',id:x.id,hidden:hide}); closeSheet(); await afterLightsChange(); go('lights');
@@ -4050,6 +4111,7 @@ function update(){
   renderBanner(); renderFaces(); renderBrand();
   try{ V[S.tab].update(); }catch(e){ console.error(e); }
   $('fab').hidden=!S.canWrite||S.tab==='lights'; refreshProfiles(); updateBadge();
+  $('alertBtn').classList.toggle('off-dot',S.pushStatus==='off'||S.pushStatus==='install');   // a red dot while alerts are off on this phone
 }
 /** "Alex's Homebase": the name of whoever is signed in on this phone. */
 function renderBrand(){ const n=S.me&&S.profiles[S.me]&&S.profiles[S.me].name; const f=n?String(n).trim().split(/\s+/)[0]:'';
