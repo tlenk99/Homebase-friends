@@ -41,6 +41,8 @@ put('tasks/d4', { title: 'Schedule an oil change', list: 'todo', due: day(3), an
 put('tasks/d5', { title: 'Return library books', list: 'todo', due: day(1), anchor: day(1), repeat: 'none', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(30) });
 put('tasks/d6', { title: 'Water the plants', list: 'todo', due: day(2), anchor: day(2), repeat: 'weekly', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(400) });
 put('tasks/d7', { title: 'Book flights for the holidays', list: 'todo', due: '', repeat: 'none', who: 'both', done: false, createdBy: ME, createdAt: ago(50) });
+put('trades/t1', { task: 'd6', title: 'Water the plants', due: day(2), from: PARTNER, to: ME, note: "I'm working late", at: ago(0.3), state: 'asked' });   // who's home and chore trade (Dec 11)
+put('presence/p1', { by: PARTNER, state: 'heading', eta: 25, at: ago(0.15) });
 // groceries
 const groc = [['Milk', 'dairy'], ['Eggs', 'dairy'], ['Coffee', ''], ['Bananas', 'produce'], ['Spinach', 'produce'], ['Dog treats', ''], ['Pasta', ''], ['Tortillas', '']];
 groc.forEach(([title], i) => put('tasks/g' + i, { title, list: 'grocery', who: 'both', done: i === 7, doneAt: i === 7 ? ago(2) : null, repeat: 'none', due: '', createdBy: i % 2 ? PARTNER : ME, createdAt: ago(10 + i) }));
