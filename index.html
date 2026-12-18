@@ -1186,6 +1186,60 @@ select.cal-show{width:auto;flex:none;min-height:44px;padding:6px 28px 6px 12px;f
 .cr-erow .icon-btn:disabled{opacity:.35}
 .cr-erow .cr-down svg{transform:rotate(180deg)}
 .cr-erow .btn{min-height:44px}
+/* OVERHAUL PART 3: "Add anything", the + sheet with one box, a live preview and a paste reader */
+.aa{display:flex;flex-direction:column;gap:12px}
+.aa [hidden]{display:none!important}
+.aa-form{display:flex;flex-direction:column;gap:12px}
+.aa-box{width:100%;min-height:76px;resize:none;font:500 17px/1.4 var(--font-body);padding:12px 14px;border-radius:14px;border:2px solid var(--accent);background:var(--surface);color:var(--ink)}
+.aa-box:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.aa-types{display:flex;flex-wrap:wrap;gap:8px}
+.aa-type{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:600 15px var(--font-body)}
+.aa-type svg{width:17px;height:17px}
+.aa-type[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.aa-label{font:700 12px var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:4px 2px -4px}
+.aa-card{display:flex;align-items:flex-start;gap:14px;width:100%;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:14px;font:inherit;min-height:44px}
+button.aa-card:active{transform:scale(.99)}
+.aa-tile{flex:none;width:48px;height:52px;border-radius:12px;background:var(--surface-2);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.aa-tile small{font:700 11px var(--font-body);color:var(--heart);letter-spacing:.04em}
+.aa-tile b{font:700 22px var(--font-display);margin-top:3px}
+.aa-tile.ic{background:var(--accent-soft);color:var(--accent)}.aa-tile.ic svg{width:22px;height:22px}
+.aa-tile.bill{background:var(--warn-soft);color:var(--warn)}.aa-tile.heart{background:var(--heart-soft);color:var(--heart)}.aa-tile.work{background:var(--work-soft);color:var(--work)}
+.aa-cbody{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.aa-ctitle{font:700 18px/1.25 var(--font-display);letter-spacing:-.01em;overflow-wrap:anywhere}
+.aa-meta{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:14.5px}
+.aa-meta>span{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.aa-meta svg{width:15px;height:15px;flex:none}
+.aa-who{display:flex}
+.aa-help{margin:0 2px;color:var(--muted);font-size:14px;line-height:1.45}
+.aa-link{background:none;border:0;padding:0 2px;min-height:44px;color:var(--accent);font:600 14px var(--font-body);text-decoration:underline;text-underline-offset:3px}
+.aa-help .aa-link{min-height:0;padding:12px 2px;margin:-12px 0}
+.aa-clash{display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:var(--ink);font-size:14px;line-height:1.4}
+.aa-clash svg{width:17px;height:17px;flex:none;color:var(--warn);margin-top:1px}
+.aa-go{width:100%;min-height:52px;border-radius:14px;font-size:16.5px}
+.aa-go svg{width:19px;height:19px}
+.aa-pastebtn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;background:none;border:0;color:var(--muted);font:500 15px var(--font-body)}
+.aa-pastebtn svg{width:18px;height:18px}
+.aa-paste{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:14px}
+.aa-pastebox{width:100%;min-height:96px;resize:vertical;font:15px/1.45 var(--font-body);padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink)}
+.aa-found{display:flex;flex-direction:column;gap:10px}
+.aa-foundh{margin:6px 2px 0;font:700 21px var(--font-display);letter-spacing:-.01em}
+.aa-list{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.aa-item{display:flex;align-items:center;gap:6px;padding:6px 4px 6px 6px;min-height:60px}
+.aa-item+.aa-item{border-top:1px solid var(--line)}
+.aa-tick{flex:none;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;color:var(--accent-ink)}
+.aa-tick i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--accent);border:2px solid var(--accent)}
+.aa-tick svg{width:16px;height:16px}
+.aa-item.off .aa-tick i{background:transparent;border-color:var(--muted);color:transparent}
+.aa-item.off .aa-itxt b{color:var(--muted)}
+.aa-ic{flex:none;color:var(--accent);display:grid;place-items:center;width:24px}.aa-ic svg{width:20px;height:20px}
+.aa-ic.bill{color:var(--warn)}.aa-ic.work{color:var(--work)}
+.aa-itxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:0 4px}
+.aa-itxt b{font-weight:600;font-size:16px;overflow-wrap:anywhere}
+.aa-itxt span{font-size:13.5px;color:var(--muted)}
+.aa-edit{flex:none;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;color:var(--muted);border-radius:10px}
+.aa-edit svg{width:19px;height:19px}
+.aa-private{margin:0 8px;text-align:center;color:var(--muted);font-size:13px;line-height:1.45}
+.aa-more{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:4px}
 
 /* toast */
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:14px;font-size:14px;font-weight:500;box-shadow:var(--shadow);max-width:calc(100% - 32px);animation:fade .2s ease}
@@ -3956,7 +4010,7 @@ function editParsed(p){
   if(p.type==='grocery') return openTask(null,{list:'grocery',title:p.items.join(', ')});
   if(p.type==='bill') return openBill(null,{name:p.title,amount:p.amount==null?'':p.amount,due:p.date||T,repeat:p.repeat==='none'?'monthly':p.repeat,autopay:!!p.autopay,who:p.who});
   if(p.type==='work') return openWork(null,{who:p.who!=='both'?p.who:(S.me||''),title:p.title,repeat:p.days.length||p.repeat!=='none'?(p.repeat==='biweekly'?'biweekly':'weekly'):'none',days:p.days.length?p.days:[1,2,3,4,5],date:p.date||T,time:p.time||'09:00',end:p.end||'17:00'});
-  if(p.type==='event') return openEvent(null,{title:p.title,kind:p.kind||'event',date:p.date||T,time:p.time||'',repeat:p.repeat||'none',who:p.who});
+  if(p.type==='event') return openEvent(null,{title:p.title,kind:p.kind||'event',date:p.date||T,time:p.time||'',repeat:p.repeat||'none',who:p.who,notes:p.notes||''});
   return openTask(null,{title:p.title,list:'todo',due:p.date||'',repeat:p.repeat||'none',who:p.who});
 }
 async function addParsed(p){
@@ -3972,7 +4026,7 @@ async function addParsed(p){
       await r.set({kind:'work',title:(p.title||'Work').slice(0,80),who,repeat:rep,days:rep==='none'?[]:(p.days.length?p.days:[wday(p.date||T)]),date:p.date||T,time:p.time||'09:00',end:p.end||'17:00',until:'',notes:'',skip:[],...base});
       label=rep==='none'?'Shift added':'Work schedule added'; undo=()=>r.delete(); }
     else if(p.type==='event'){ const date=p.date||T, r=col('events').doc();
-      const data={title:p.title.slice(0,200),kind:p.kind||'event',date,time:p.time||'',repeat:p.repeat||'none',who:p.who||'both',notes:'',...base};
+      const data={title:p.title.slice(0,200),kind:p.kind||'event',date,time:p.time||'',repeat:p.repeat||'none',who:p.who||'both',notes:p.notes||'',...base};
       if(data.kind==='birthday'&&data.who==='both'){ const o=birthdayOwner(data.title); if(o) data.who=o; }
       await r.set(data); label=`Added · ${fmtDate(date)}${data.time?' at '+fmtTime(data.time):''}`; undo=()=>r.delete(); }
     else { const due=p.date||(p.repeat!=='none'?T:''), r=col('tasks').doc();
@@ -3994,6 +4048,196 @@ function quickAddBox(){
   inp.addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(paint,120); });
   const form=h('form',{onsubmit:async ev=>{ ev.preventDefault(); clearTimeout(tm); paint(); if(!parsed) return; const p=parsed; inp.value=''; paint(); inp.blur(); await addParsed(p); }},h('div',{class:'quick'},inp),prev);
   return h('div',null,form,note);
+}
+
+/* ---------- ADD ANYTHING: the + opens one box that reads what you type, on the phone (quickparse.js; no AI, nothing sent) ---------- */
+for(const [k,v] of Object.entries({
+  pencil:'<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/>',
+  clip:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.8h6V4M9 10h6M9 14h6M9 18h3"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  pin:'<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  note:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>'})) if(!ICONS[k]) ICONS[k]=v;
+const AA_TYPES=[['event','Event','cal'],['todo','To-do','check'],['grocery','Grocery','cart'],['bill','Bill','bill'],['note','Note','note']];
+/** Types this home uses: a feature that's turned off hides its chip, and notes for each other need a partner. */
+function aaTypes(){ return AA_TYPES.filter(([k])=>k==='event'||(k==='todo'&&featOn('lists'))||(k==='grocery'&&featOn('groceries'))||(k==='bill'&&featOn('bills'))||(k==='note'&&!SOLO())); }
+const AA_MON='jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec';
+/** Small fixes so the reader copes with how messages are written: "between 9 and 12", "Tuesday Jan 5". */
+function aaPrep(t){ let s=String(t||'').replace(/\s+/g,' ').trim();
+  s=s.replace(/\bbetween\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\s+and\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)(?=\W|$)/i,'from $1 to $2');
+  if(new RegExp('\\b('+AA_MON+')[a-z]*\\.?\\s+\\d{1,2}\\b|\\b\\d{1,2}/\\d{1,2}\\b','i').test(s))
+    s=s.replace(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday|tues|thurs|thur|tue|wed|thu|fri|sat|sun|mon)\b,?\s*/ig,'');
+  return s; }
+function aaRead(text){
+  const raw=String(text||'').trim(), s=aaPrep(raw); if(!s||!window.parseQuick) return null;
+  const p=window.parseQuick(s,quickCtx()); if(!p) return null; p.raw=raw;
+  if(p.type==='event'){ const m=p.title.match(/^(.+?)\s+at\s+(.+)$/i);   // "dinner with sam at lucia's": the place goes in the notes
+    if(m&&m[2].split(' ').length<=4){ p.title=m[1]; p.place=m[2].charAt(0).toUpperCase()+m[2].slice(1); } }
+  p.title=p.title.replace(/\s+(with|for|and|&)$/i,'').replace(/\bwith ([a-z])/g,(x,c)=>'with '+c.toUpperCase())||p.title;
+  return p; }
+function aaAuto(p,hint,types){ const has=k=>types.some(t=>t[0]===k);
+  let k={event:'event',task:'todo',grocery:'grocery',bill:'bill',work:'work'}[p.type]||'todo';
+  if(p.type==='task'&&hint&&has(hint)&&!(hint==='grocery'&&(p.date||p.repeat!=='none'))) k=hint;   // the open tab only breaks ties
+  if(k!=='work'&&!has(k)) k=p.date||p.time?'event':has('todo')?'todo':has('note')?'note':'event';
+  return k; }
+/** The reading, turned into the type the person picked. */
+function aaAs(p,k,o={}){ const T=today(), d0=o.date||'', title=p.type==='grocery'?p.raw:p.title, fromBill=p.type==='bill';
+  if(k==='work') return p;
+  if(k==='grocery') return {...p,type:'grocery',items:p.type==='grocery'?p.items:p.raw.split(/\s*,\s*|\s+and\s+/i).map(x=>x.trim()).filter(Boolean).slice(0,30)};
+  if(k==='note') return {...p,type:'note',text:p.raw};
+  if(k==='bill') return {...p,type:'bill',title,date:p.date||d0||T,repeat:fromBill||p.repeat!=='none'?p.repeat:'monthly'};
+  if(k==='todo') return {...p,type:'task',title,date:p.date||d0,repeat:fromBill?'none':p.repeat};
+  return {...p,type:'event',kind:p.type==='event'?p.kind:'event',title,date:p.date||d0||T,repeat:fromBill?'none':p.repeat}; }
+/** What gets saved: an event keeps its place and end time in the notes. */
+function aaFinal(q){ const x={...q};
+  if(x.type==='event') x.notes=[x.place?'At '+x.place:'',x.end?'Until '+fmtTime(x.end):''].filter(Boolean).join('\n');
+  return x; }
+const aaMoney=n=>money(n).replace(/\.00$/,'');
+function aaVerb(q){ return q.type==='event'?'Add to calendar':q.type==='task'?'Add to-do':q.type==='bill'?'Add bill':q.type==='note'?'Post note':
+  q.type==='grocery'?(q.items.length>1?`Add ${q.items.length} to groceries`:'Add to groceries'):q.days&&q.days.length?'Add work schedule':'Add work shift'; }
+/** One plain line when an event lands on someone's work shift. */
+function aaClash(q){
+  if(q.type!=='event'||!isDate(q.date)) return '';
+  const mins=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));
+  for(const it of agenda(q.date,q.date)){ const e=it.e; if(it.type!=='event'||!isWork(e)||!e.time||!e.end) continue;
+    if(q.who&&q.who!=='both'&&e.who&&e.who!==q.who) continue;
+    const ws=mins(e.time); let we=mins(e.end); if(we<=ws) we+=1440;
+    let starts=false;
+    if(q.time){ const es=mins(q.time), ee=q.end?mins(q.end):es+60; if(!(es<we&&ee>ws)) continue; starts=es<ws; }
+    const you=e.who===S.me, who=you?'You':firstName(e.who);
+    return starts?`${who} ${you?'start':'starts'} work at ${fmtTime(e.time)} that day.`:`${who} ${you?'work':'works'} until ${fmtTime(e.end)} that day.`; }
+  return ''; }
+function aaCard(q,onEdit){
+  const tileDate=d=>h('span',{class:'aa-tile'},h('small',{text:WD[wday(d)].toUpperCase()}),h('b',{text:String(parse(d).d)}));
+  const tileIc=(ic,cls)=>h('span',{class:'aa-tile ic '+(cls||'')},icon(ic));
+  const m=(ic,t)=>h('span',null,ic?icon(ic):null,t);
+  let tile,title,meta=[];
+  if(q.type==='grocery'){ tile=tileIc('cart'); title=q.items.length>1?`${q.items.length} groceries`:(q.items[0]||'');
+    meta.push(m(null,q.items.length>1?q.items.slice(0,6).join(', ')+(q.items.length>6?'…':''):'On the grocery list')); }
+  else if(q.type==='note'){ tile=tileIc('note','heart'); title=`Note for ${partnerFirst()}`; meta.push(m(null,q.text.length>140?q.text.slice(0,140)+'…':q.text)); }
+  else if(q.type==='bill'){ tile=tileDate(q.date); title=q.title; meta.push(m('bill',q.amount!=null?aaMoney(q.amount):'Add the amount next'),m(null,'Due '+fmtDate(q.date)));
+    if(q.repeat&&q.repeat!=='none') meta.push(m('repeat',REPEAT_LABEL[q.repeat])); if(q.autopay) meta.push(m(null,'Autopay')); }
+  else if(q.type==='task'){ tile=q.date?tileDate(q.date):tileIc('check'); title=q.title; meta.push(m(null,q.date?'Due '+rel(q.date).toLowerCase().replace(/^(mon|tue|wed|thu|fri|sat|sun)/,c=>c.charAt(0).toUpperCase()+c.slice(1)):'To-do, no date'));
+    if(q.repeat&&q.repeat!=='none') meta.push(m('repeat',REPEAT_LABEL[q.repeat])); }
+  else if(q.type==='work'){ tile=tileIc('brief','work'); title=q.title||'Work';
+    meta.push(m(null,q.days&&q.days.length?daysLabel(q.days):fmtDate(q.date||today()))); if(q.time) meta.push(m('clock',`${fmtTime(q.time)}${q.end?' – '+fmtTime(q.end):''}`)); }
+  else { tile=tileDate(q.date); title=q.title;
+    const kinds={birthday:'Birthday',anniversary:'Anniversary',date:'Date night'}; if(kinds[q.kind]) meta.push(m('heart',kinds[q.kind]));
+    meta.push(m('clock',q.time?`${fmtTime(q.time)}${q.end?' – '+fmtTime(q.end):''}`:'All day'));
+    if(q.place) meta.push(m('pin',q.place));
+    if(q.repeat&&q.repeat!=='none'&&q.kind!=='birthday'&&q.kind!=='anniversary') meta.push(m('repeat',REPEAT_LABEL[q.repeat])); }
+  const who=q.type!=='grocery'&&q.type!=='note'&&!SOLO()?whoChip(q.type==='work'&&(!q.who||q.who==='both')?S.me:q.who):null;
+  const body=h('span',{class:'aa-cbody'},h('b',{class:'aa-ctitle',text:title}),h('span',{class:'aa-meta'},meta),who?h('span',{class:'aa-who'},who):null);
+  return q.type==='note'?h('div',{class:'aa-card'},tile,body):h('button',{type:'button',class:'aa-card','aria-label':`${title}. Change details`,onclick:onEdit},tile,body);
+}
+/* --- pasted messages: every sentence or line goes through the same reader --- */
+function aaSplit(text){ return String(text||'').replace(/\b([ap])\.m\./gi,'$1m')
+  .replace(new RegExp('\\b('+AA_MON+'|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|dr|mr|mrs|ms|st|approx)\\.','gi'),'$1')
+  .replace(/([.!?])\s+/g,'$1\n').split(/\n+/).map(x=>x.trim()).filter(Boolean); }
+function aaTidy(t,type){
+  let s=(' '+t+' ').replace(/^\s*(hi|hello|hey|hiya|fyi|just a reminder|reminder|heads up|please note)\b[!,:.-]*/i,' ')
+    .replace(/\b(thanks|thank you|thx|please|pls)\b[!.,]*/gi,' ').replace(/[!.,;:]+(?=\s|$)/g,' ')
+    .replace(/\b(is|are|will be|is going to be|are going to be)\s+(coming|happening|scheduled|planned|booked)\b/gi,' ')
+    .replace(/\b(will be|is|are)\b/gi,' ').replace(/\s+/g,' ').trim().replace(/^(the|our|your|a|an)\s+/i,'');
+  if(type==='bill') s=s.split(/\s+(?:goes|going|went|go|changes?|changing|increases?|increasing|rises?|rising|up|due|from|to|of|is|now)\b/i)[0];
+  for(let i=0;i<4;i++) s=s.replace(/\s+(from|on|at|by|between|and|for|to|the|up|starting|with)$/i,'');
+  if(s.length>60) s=s.slice(0,60).replace(/\s+\S*$/,'')+'…';
+  return s?s.charAt(0).toUpperCase()+s.slice(1):''; }
+function aaFind(text){ const out=[], seen=new Set(), types=aaTypes(), has=k=>types.some(t=>t[0]===k);
+  for(const sent of aaSplit(text)){ let p=aaRead(sent); if(!p||p.type==='grocery') continue;
+    if(!(p.date||p.time||p.amount!=null)) continue;
+    if(p.type==='bill'&&!has('bill')){ if(!p.date) continue; p={...p,amount:null,type:'event'}; }
+    if(p.type==='task'&&p.date) p.type='event';   // a date in a message is usually something happening
+    let q=aaAs(p,p.type==='work'?'work':p.type==='bill'?'bill':'event');
+    q.title=aaTidy(q.title,q.type)||(q.type==='bill'?'Bill':'Event');
+    if(q.type==='bill'){ const b=S.bills.find(b=>String(b.name||'').trim().toLowerCase()===q.title.toLowerCase()); if(b) q.existing=b; }
+    q.key=[q.type,q.title,q.date,q.time,q.amount].join('|'); if(seen.has(q.key)) continue; seen.add(q.key); out.push(q); }
+  return out; }
+function aaLine(q){ const when=d=>d?fmtDate(d):''; const tm=q.time?shortTime(q.time)+(q.end?' – '+shortTime(q.end):''):'';
+  if(q.type==='bill') return q.existing?`You already have a ${q.existing.name} bill. Tap the pencil to change it.`:['Bill',q.amount!=null?aaMoney(q.amount):'',q.date?'due '+when(q.date):''].filter(Boolean).join(' · ');
+  if(q.type==='work') return ['Work',q.days&&q.days.length?daysLabel(q.days):when(q.date),tm].filter(Boolean).join(' · ');
+  return [when(q.date),tm].filter(Boolean).join(' · '); }
+function openAddAnything(o={}){
+  if(!db){ toast('Sign in to add things.'); return; }
+  if(!S.canWrite){ toast("You can't change things right now."); return; }
+  const types=aaTypes(), skip=new Set(o.skip||[]);
+  let picked='', q=null, tm=0;
+  const box=h('textarea',{class:'aa-box',rows:2,placeholder:'Dinner with Sam Friday 7pm, milk and eggs, water bill $60 on the 12th…','aria-label':'What do you want to add?',autocomplete:'off',enterkeyhint:'done'});
+  const chips=types.map(([k,l,ic])=>{ const b=h('button',{type:'button',class:'aa-type','aria-pressed':'false'},icon(ic),l); b.dataset.k=k;
+    b.addEventListener('click',()=>{ picked=b.getAttribute('aria-pressed')==='true'&&picked===k?'':k; paint(); }); return b; });
+  const label=h('div',{class:'aa-label',text:'It will add',hidden:true});
+  const prev=h('div',{class:'aa-prev','aria-live':'polite'});
+  const clash=h('p',{class:'aa-clash',hidden:true});
+  const help=h('p',{class:'aa-help',hidden:true});
+  const empty=h('p',{class:'aa-help',text:'Type it like a text. The type is picked for you, and you can change it.'});
+  const goLbl=h('span',{text:'Add'});
+  const goBtn=h('button',{class:'btn primary aa-go',type:'submit',disabled:true},icon('plus'),goLbl);
+  const edit=()=>{ if(q&&q.type!=='note') editParsed(aaFinal(q)); };
+  const paint=()=>{
+    const p=box.value.trim()?aaRead(box.value):null, k=p?(picked||aaAuto(p,o.hint,types)):'';
+    chips.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===k)));
+    q=p?aaAs(p,k,o):null;
+    label.hidden=!q; empty.hidden=!!q; prev.replaceChildren(...(q?[aaCard(q,edit)]:[]));
+    const c=q?aaClash(q):''; clash.hidden=!c; clash.replaceChildren(...(c?[icon('alert'),h('span',{text:c})]:[]));
+    help.hidden=!q||q.type==='note';
+    help.replaceChildren('Tap the card to fix any part. ',h('button',{type:'button',class:'aa-link',onclick:edit},'Change details'));
+    goBtn.disabled=!q; goLbl.textContent=q?aaVerb(q):'Add';
+  };
+  box.addEventListener('input',()=>{ clearTimeout(tm); tm=setTimeout(paint,90); });
+  const form=h('form',{class:'aa-form',onsubmit:async ev=>{ ev.preventDefault(); clearTimeout(tm); paint(); if(!q) return;
+    const x=aaFinal(q); goBtn.disabled=true;
+    if(x.type==='note'){ const ok=await safe(async()=>{ await col('notes').add({text:x.text.slice(0,1000),by:S.me,at:nowIso(),likes:{}}); return true; });
+      if(!ok){ goBtn.disabled=false; return; } closeSheet(); pruneNotes(); toast(`Note posted for ${partnerFirst()}`); return; }
+    closeSheet(); await addParsed(x); }},
+    box,h('div',{class:'aa-types',role:'group','aria-label':'Add as'},chips),empty,label,prev,clash,help,goBtn);
+  box.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){ e.preventDefault(); form.requestSubmit(); } });
+
+  // Or paste a whole message: everything the reader finds, ticked, ready to add.
+  const pasteBtn=h('button',{type:'button',class:'aa-pastebtn'},icon('clip'),'Or paste a message or email');
+  const pasteBox=h('textarea',{class:'aa-pastebox',rows:4,placeholder:'Paste a text from school, your landlord or a work email','aria-label':'Pasted message or email'});
+  const found=h('div',{class:'aa-found','aria-live':'polite'});
+  const pasteWrap=h('div',{class:'aa-paste',hidden:true},h('div',{class:'aa-label',text:'Paste a message or email'}),pasteBox,found,
+    h('p',{class:'aa-private',text:'Read on your phone, nothing is sent anywhere. Works best when dates are written out.'}));
+  let items=[], ptm=0;
+  const showPaste=t=>{ pasteWrap.hidden=false; pasteBtn.hidden=true; if(t!=null){ pasteBox.value=t; paintFound(); } };
+  pasteBtn.addEventListener('click',()=>{ showPaste(); pasteBox.focus(); });
+  const editItem=it=>{
+    if(it.q.existing){ openBill(it.q.existing); return; }
+    const text=pasteBox.value, done=[...skip,it.q.key];
+    editParsed(aaFinal(it.q)); const sh=sheetEls&&sheetEls[1]; if(!sh) return;
+    // when the editor closes, come back to the list with that one unticked so it isn't added twice
+    const mo=new MutationObserver(()=>{ if(sh.isConnected) return; mo.disconnect(); setTimeout(()=>{ if(!sheetEls) openAddAnything({...o,paste:text,skip:done}); },220); });
+    mo.observe(document.body,{childList:true}); };
+  function paintFound(){
+    const off=new Set(items.filter(i=>!i.on).map(i=>i.q.key));
+    items=aaFind(pasteBox.value).map(q=>({q,on:!off.has(q.key)&&!skip.has(q.key)&&!q.existing}));
+    found.replaceChildren(); if(!pasteBox.value.trim()) return;
+    if(!items.length){ found.append(h('p',{class:'aa-help',text:"Didn't find a date, time or amount. Try writing the date out, like Jan 5 at 3pm."})); return; }
+    const head=h('h3',{class:'aa-foundh',text:`Found ${items.length} ${items.length>1?'things':'thing'}`});
+    const addAll=h('button',{type:'button',class:'btn primary aa-go'});
+    const sync=()=>{ const n=items.filter(i=>i.on).length; addAll.textContent=n?`Add all ${n}`:'Tick what to add'; addAll.disabled=!n; };
+    const rows=items.map(it=>{ const q=it.q, ic=q.type==='bill'?'bill':q.type==='work'?'brief':'cal';
+      const tick=h('button',{type:'button',class:'aa-tick',role:'checkbox','aria-checked':String(it.on),'aria-label':'Add '+q.title},h('i',null,icon('check')));
+      const row=h('div',{class:'aa-item'+(it.on?'':' off')},tick,h('span',{class:'aa-ic '+(q.type==='bill'?'bill':q.type==='work'?'work':'')},icon(ic)),
+        h('span',{class:'aa-itxt'},h('b',{text:q.title}),h('span',{text:(skip.has(q.key)?'Changed in the editor · ':'')+aaLine(q)})),
+        h('button',{type:'button',class:'aa-edit','aria-label':'Change '+q.title,onclick:()=>editItem(it)},icon('pencil')));
+      tick.addEventListener('click',()=>{ it.on=!it.on; tick.setAttribute('aria-checked',String(it.on)); row.classList.toggle('off',!it.on); sync(); });
+      return row; });
+    addAll.addEventListener('click',async()=>{ const pick=items.filter(i=>i.on).map(i=>aaFinal(i.q)); if(!pick.length) return; addAll.disabled=true; closeSheet();
+      for(const x of pick) await addParsed(x);
+      const ev=pick.some(x=>x.type==='event'||x.type==='work');
+      toast(`Added ${pick.length} ${pick.length>1?'things':'thing'}`,ev?'View':null,ev?()=>go('calendar'):null); });
+    sync(); found.append(head,h('div',{class:'aa-list'},rows),addAll);
+  }
+  pasteBox.addEventListener('input',()=>{ clearTimeout(ptm); ptm=setTimeout(paintFound,150); });
+  // A whole message pasted into the top box goes to the paste list instead.
+  box.addEventListener('paste',e=>{ const t=e.clipboardData&&e.clipboardData.getData('text'); if(t&&aaSplit(t).length>1&&aaFind(t).length>1){ e.preventDefault(); showPaste(t); } });
+
+  const more=h('div',{class:'aa-more'},h('span',{text:'Also:'}),
+    h('button',{type:'button',class:'aa-link',onclick:()=>openWork()},'Work schedule'),
+    h('button',{type:'button',class:'aa-link',onclick:openImport},'Import a schedule'));
+  shell('Add anything',h('div',{class:'aa'},form,pasteBtn,pasteWrap,more),h('div',{style:'height:calc(12px + env(safe-area-inset-bottom,0px))'}));
+  if(o.paste){ showPaste(o.paste); } else setTimeout(()=>box.focus(),60);
+  paint();
 }
 
 async function pruneNotes(){ const sorted=[...S.notes].sort((a,b)=>String(a.at).localeCompare(String(b.at)));
@@ -4530,13 +4774,6 @@ function chooser(title,opts){
 function fabAction(){
   if(!db){ toast('Sign in to add things.'); return; }
   const t=S.tab;
-  if(t==='calendar'){ const sel=S.cal?S.cal.sel:today(); return chooser('Add',[
-    {label:'Event',desc:'Appointment or plan on '+fmtDate(sel),icon:'cal',fn:()=>openEvent(null,{date:sel})},
-    {label:'Work schedule',desc:'Your regular weekly shifts',icon:'brief',cls:'work',fn:()=>openWork()},
-    {label:'One work shift',desc:'A single shift on '+fmtDate(sel),icon:'brief',cls:'work',fn:()=>openWork(null,{repeat:'none',date:sel})},
-    S.canWrite?{label:'Import a schedule',desc:'From a photo, screenshot or pasted text',icon:'upload',cls:'work',fn:openImport}:null].filter(Boolean)); }
-  if(t==='lists') return openTask(null,{list:S.listTab});
-  if(t==='bills') return openBill();
   if(t==='us'&&SOLO()) return chooser('Add',[
     {label:'Big day',desc:'A birthday or anniversary, every year',icon:'cake',cls:'heart',fn:()=>openEvent(null,{kind:'birthday',repeat:'yearly'})},
     {label:'Memory',desc:'A photo with a caption',icon:'camera',cls:'heart',fn:()=>openMemory({album:S.memAlbum})},
@@ -4546,12 +4783,9 @@ function fabAction(){
     {label:'Date night',desc:'Put a date on the calendar',icon:'heart',cls:'heart',fn:()=>openEvent(null,{kind:'date',date:nextWeekday(5),time:'19:00'})},
     {label:'Date idea',desc:'Save it to the jar for later',icon:'spark',cls:'heart',fn:()=>openIdea()},
     {label:'Private note',desc:'Gift ideas only you can see',icon:'lock',cls:'heart',fn:()=>openPrivate()}]);
-  chooser('Add',[
-    featOn('lists')?{label:'Task',desc:'A to-do or repeating chore',icon:'list',fn:()=>openTask(null,{list:'todo'})}:null,
-    {label:'Event',desc:'Appointment or plan on the calendar',icon:'cal',fn:()=>openEvent()},
-    {label:'Work schedule',desc:'Regular shifts, or import a photo from the Calendar tab',icon:'brief',cls:'work',fn:()=>openWork()},
-    featOn('bills')?{label:'Bill',desc:'Tracks due dates and rolls forward',icon:'bill',cls:'bill',fn:()=>openBill()}:null,
-    featOn('groceries')?{label:'Groceries',desc:'Add to the shared shopping list',icon:'check',fn:()=>openTask(null,{list:'grocery'})}:null].filter(Boolean));
+  // Everywhere else the + is one box that reads what you type (see openAddAnything); the open tab only breaks ties.
+  openAddAnything({hint:t==='calendar'?'event':t==='bills'?'bill':t==='lists'?(S.listTab==='grocery'?'grocery':'todo'):'',
+    date:t==='calendar'&&S.cal&&isDate(S.cal.sel)?S.cal.sel:''});
 }
 
 /* LIGHTS: each home's own Govee and LIFX lights and Alexa routine buttons, room by room.
