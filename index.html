@@ -1241,6 +1241,43 @@ button.aa-card:active{transform:scale(.99)}
 .aa-private{margin:0 8px;text-align:center;color:var(--muted);font-size:13px;line-height:1.45}
 .aa-more{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:4px}
 
+/* OVERHAUL PART 6 */
+/* one button up top: your photo or initial, with a small menu */
+.me-btn{position:relative;flex:none;width:44px;height:44px;margin:-4px -4px -4px 0;border-radius:50%;border:0;padding:0;background:none;display:grid;place-items:center;color:var(--ink)}
+.me-btn .pdot{--s:32px;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px color-mix(in srgb,var(--me,var(--accent)) 40%,transparent);transition:transform .15s}
+.me-btn:active .pdot{transform:scale(.94)}
+.me-btn .me-none{background:var(--accent);color:var(--accent-ink)}.me-btn .me-none svg{width:17px;height:17px}
+.me-btn.off-dot::after{content:"";position:absolute;top:3px;right:3px;width:12px;height:12px;border-radius:50%;background:var(--bad);border:2px solid var(--bg)}
+body.lk-dark .me-btn .pdot,body.pic-home .me-btn .pdot{box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+body.lk-dark .me-btn.off-dot::after,body.pic-home .me-btn.off-dot::after{border-color:rgba(20,16,32,.9)}
+.me-catch{position:fixed;inset:0;z-index:20}
+.me-menu{position:fixed;z-index:21;width:240px;max-width:calc(100vw - 24px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:6px;
+  box-shadow:0 18px 40px rgba(10,20,30,.18),0 2px 6px rgba(10,20,30,.06);display:flex;flex-direction:column;gap:2px;transform-origin:top right;animation:meIn .16s ease-out}
+.me-item{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 12px;border:0;background:none;border-radius:12px;text-align:left;font-size:16px;color:inherit;width:100%}
+.me-item svg{width:20px;height:20px;flex:none}
+.me-item>span:first-of-type{flex:1}
+.me-item:hover,.me-item:focus{background:var(--surface-2);outline:none}
+.me-item:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.me-off{font-size:12px;font-weight:700;color:#fff;background:var(--bad);border-radius:999px;padding:2px 8px}
+body.lk-dark .me-menu{background:rgba(26,24,38,.97);border-color:rgba(255,255,255,.14);color:#fff;box-shadow:0 18px 40px rgba(0,0,0,.4)}
+body.lk-dark .me-item:hover,body.lk-dark .me-item:focus{background:rgba(255,255,255,.1)}
+@keyframes meIn{from{opacity:0;transform:scale(.96) translateY(-4px)}to{opacity:1;transform:none}}
+/* the tab bar steps aside while you scroll down: just the tab you're on and the + */
+.tabbar{--tb-bg:color-mix(in srgb,var(--surface) 92%,transparent);--tb-line:color-mix(in srgb,var(--line) 70%,transparent);transition:background .28s,border-color .28s,box-shadow .28s}
+body.pic-home .tabbar,body.lk-dark .tabbar{--tb-bg:rgba(18,14,32,.86);--tb-line:rgba(255,255,255,.16)}
+body.lk-bold:not(.lk-night) .tabbar,body.lk-poster:not(.lk-night) .tabbar,body.lk-big:not(.lk-night) .tabbar{--tb-bg:#111;--tb-line:#111}
+.tab{max-width:120px;transition:flex-grow .3s ease,max-width .3s ease,opacity .2s ease,padding .3s ease,visibility .3s}
+.tb-gap{flex:0 1 0;min-width:0;transition:flex-grow .3s ease}
+.tab-add{transition:margin .3s ease,box-shadow .3s}
+.tabbar.mini{background:transparent!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;pointer-events:none}
+.tabbar.mini .tab:not([aria-current="page"]){flex-grow:0;max-width:0;opacity:0;visibility:hidden;padding:0}
+.tabbar.mini .tb-gap{flex-grow:1}
+.tabbar.mini .tab[aria-current="page"]{order:-1;flex:none;max-width:none;flex-direction:row;gap:4px;min-height:52px;padding:0 18px 0 8px;font-size:15px;pointer-events:auto;border-radius:999px;
+  background:var(--tb-bg);border:1px solid var(--tb-line);box-shadow:0 8px 24px rgba(10,20,30,.16);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:tbIn .25s ease-out}
+.tabbar.mini .tab[aria-current="page"] .tab-ic{background:none;width:32px}
+.tabbar.mini .tab-add{pointer-events:auto;margin:0 0 0 4px;box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 40%,transparent)}
+@keyframes tbIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
 /* toast */
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:14px;font-size:14px;font-weight:500;box-shadow:var(--shadow);max-width:calc(100% - 32px);animation:fade .2s ease}
 .toast button{background:none;border:0;color:var(--accent-soft);font-weight:700;padding:2px 0}
@@ -1255,7 +1292,7 @@ button.aa-card:active{transform:scale(.99)}
 <body>
 <header class="top"><div class="wrap">
   <div class="brand"><span class="brand-mark" id="brandMark"></span><span class="brand-name"><span class="brand-who" id="brandWho" hidden></span><span>Homebase</span></span></div>
-  <div class="top-right"><button class="faces" id="faces" type="button" aria-label="Home and account"></button><button class="icon-btn" id="searchBtn" aria-label="Search"></button><button class="icon-btn" id="alertBtn" aria-label="Alerts"></button><button class="icon-btn" id="themeBtn" aria-label="Change colors"></button></div>
+  <div class="top-right"><button class="me-btn" id="meBtn" type="button" aria-label="Search, alerts, colors and settings" aria-haspopup="menu" aria-expanded="false"></button></div>
 </div></header>
 
 <div class="wrap" id="bannerWrap"></div>
@@ -1937,7 +1974,10 @@ const LOOKS=[['sky','Sky','Changes with the time of day',1],['midnight','Midnigh
   ['bold','Bold blocks','Flat color, like a wall chart',0],['poster','Poster','Black and white, big type',0],['garden','Garden','Soft greens and cream',0],
   ['seasons','Seasons','Changes through the year',0],['glass','Clear glass','See-through glass on soft color',0],['big','Big and clear','Large text, easy to read',0]];
 const lookKey=()=>{ const k=lsGet(LSP+'look',''); return LOOKS.some(x=>x[0]===k)?k:''; };
-const lookNight=()=>{ const hr=new Date().getHours(); return lsGet(LSP+'look-night','on')!=='off'&&(hr>=22||hr<5); };
+/** Night look: 'on' = after 10 PM (default), 'phone' = whenever the phone is in dark mode, 'off' = never. */
+const PHONE_DARK=window.matchMedia?matchMedia('(prefers-color-scheme: dark)'):null;
+const lookNight=()=>{ const m=lsGet(LSP+'look-night','on'), hr=new Date().getHours(); return m==='phone'?!!(PHONE_DARK&&PHONE_DARK.matches):m!=='off'&&(hr>=22||hr<5); };
+if(PHONE_DARK&&PHONE_DARK.addEventListener) PHONE_DARK.addEventListener('change',()=>{ if(S.tab==='today'&&lsGet(LSP+'look-night','on')==='phone') go('today'); });
 const lookIsDark=k=>{ const L=LOOKS.find(x=>x[0]===k); return !!(L&&L[3]); };
 function lookSeason(){ const m=new Date().getMonth(); return m<2||m===11?'winter':m<5?'spring':m<8?'summer':'fall'; }
 const SEASON_BG={winter:'radial-gradient(1.6px 1.6px at 12% 9%,#fff 50%,transparent 51%),radial-gradient(1.2px 1.2px at 64% 6%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 85% 17%,#fff 50%,transparent 51%),radial-gradient(1.4px 1.4px at 33% 21%,#fff 50%,transparent 51%),linear-gradient(180deg,#9FB8D6 0%,#D7E3EF 45%,#F4F7FA 100%)',
@@ -2054,9 +2094,11 @@ function openHomeScreen(){
   const box=h('div',{style:'display:flex;flex-direction:column;gap:16px'}), file=lookPhotoInput(()=>{ paint(); refresh(); });
   const refresh=()=>{ if(S.tab==='today') go('today'); };
   const paint=()=>{ const k=lookKey()||'sky';
-    const cb=h('input',{type:'checkbox',class:'switch',id:'look-night'}); cb.checked=lsGet(LSP+'look-night','on')!=='off';
-    cb.addEventListener('change',()=>{ lsSet(LSP+'look-night',cb.checked?'on':'off'); refresh(); });
-    const night=h('label',{class:'field-toggle',for:'look-night'},h('span',null,h('b',{style:'display:block;font-weight:600',text:'Darker after 10 PM'}),h('span',{class:'hint',text:'Light looks turn dark at night, so they are gentle at bedtime.'})),cb);
+    const nm=lsGet(LSP+'look-night','on');
+    const seg=h('div',{class:'seg',role:'group','aria-label':'Night look'},[['on','After 10 PM'],['phone','Dark mode'],['off','Never']].map(([v,l])=>
+      h('button',{type:'button',class:v===nm?'on':'','aria-pressed':String(v===nm),onclick:()=>{ lsSet(LSP+'look-night',v); paint(); refresh(); }},l)));
+    const night=h('div',{class:'field'},h('b',{style:'display:block;font-weight:600',text:'Night look'}),
+      h('span',{class:'hint',text:nm==='phone'?'Light looks turn dark whenever your phone is in dark mode.':'Light looks turn dark at night, so they are gentle at bedtime.'}),seg);
     box.replaceChildren(...[h('p',{class:'hint',style:'margin:0',text:SOLO()?'Just on this phone.':`Just for you, on this phone. ${partnerFirst()} picks their own.`}),
       lookGrid(k,x=>{ lsSet(LSP+'look',x); if(x==='photo'&&!PIC_URL) file.click(); paint(); refresh(); }),
       k==='photo'?h('button',{type:'button',class:'btn',onclick:()=>file.click()},icon('image'),PIC_URL?'Change photo':'Choose a photo'):null,
@@ -5296,7 +5338,7 @@ function openLightsConnect(which){
 const TABS=[['today','Today','home'],['calendar','Calendar','cal'],['lists','Lists','list'],['bills','Bills','bill'],['lights','Lights','bulb'],['us','Us','heart']];
 function renderTabs(){ const tabs=TABS.filter(([k])=>tabOn(k)).map(([k,l,ic])=>[k,k==='us'&&SOLO()?'Me':l,ic]).map(([k,l,ic])=>h('button',{class:'tab'+(k==='us'?' us':''),'aria-current':S.tab===k?'page':null,onclick:()=>go(k)},h('span',{class:'tab-ic'},icon(ic)),l));
   const add=h('button',{class:'tab-add',type:'button','aria-label':'Add',onclick:addAction},icon('plus')); add.disabled=!S.canWrite;
-  const half=Math.ceil(tabs.length/2); $('tabs').replaceChildren(...tabs.slice(0,half),add,...tabs.slice(half)); }
+  const half=Math.ceil(tabs.length/2); $('tabs').replaceChildren(...tabs.slice(0,half),h('span',{class:'tb-gap','aria-hidden':'true'}),add,...tabs.slice(half)); }
 /** The + in the middle of the tab bar adds what fits the open tab; on Lights it offers a routine or more lights. */
 function addAction(){ if(S.tab!=='lights') return fabAction();
   chooser('Add',[S.canWrite?{label:'Routine',desc:'Set several lights with one tap',icon:'bulb',fn:()=>openRoutine(null)}:null,
@@ -5310,30 +5352,74 @@ function renderBanner(){
   else if(!S.canWrite) msg="You can view everything here but can't change it right now.";
   if(msg) w.append(h('div',{class:'banner',role:'status'},icon('alert'),h('span',{text:msg})));
 }
-function renderFaces(){
-  const ids=[...new Set([S.me,...S.members.map(m=>m.id)].filter(Boolean))].slice(0,4);
-  const faces=ids.filter(id=>S.profiles[id]).map(id=>{ const p=S.profiles[id];
-    if(p.avatarUrl){ const img=h('img',{alt:'',title:id===S.me?'You':firstName(id)}); img.src=p.avatarUrl; return img; }
-    const i=h('span',{class:'face-i',text:(firstName(id)[0]||'?').toUpperCase()}); i.style.background=p.color||'#0E7469'; return i; });
-  if(!faces.length&&HOME) (HOME.members||[]).slice(0,4).forEach(m=>{ const i=h('span',{class:'face-i',text:(m.name||'?')[0].toUpperCase()}); i.style.background=m.color||'#0E7469'; faces.push(i); });
-  $('faces').replaceChildren(...faces);
+/* ONE BUTTON UP TOP: your photo or initial; it opens a small menu with search, alerts, colors and settings. */
+const alertsOff=()=>S.pushStatus==='off'||S.pushStatus==='install';
+function renderMe(){
+  const btn=$('meBtn'); let dot, key;
+  if(S.me&&S.profiles[S.me]){ const p=S.profiles[S.me]; key=[p.photoUrl,p.color,firstName(S.me)].join('|'); dot=()=>pDot(S.me,32); }
+  else { const m=HOME&&(HOME.members||[]).find(x=>x.user_id===HOME.me)||(HOME&&(HOME.members||[])[0]);
+    key=m?[m.color,m.name].join('|'):'none';
+    dot=()=>{ if(!m) return h('i',{class:'pdot me-none','aria-hidden':'true',style:'--s:32px'},icon('home'));
+      const i=h('i',{class:'pdot','aria-hidden':'true',style:'--s:32px',text:(m.name||'?')[0].toUpperCase()}); i.style.background=m.color||'#0E7469'; return i; }; }
+  if(btn.dataset.k===key) return; btn.dataset.k=key; btn.replaceChildren(dot());
+  if(btn.firstChild) btn.firstChild.style.setProperty('--me',btn.firstChild.style.background||'var(--accent)');
+}
+function openMeMenu(){
+  const btn=$('meBtn'); if(document.querySelector('.me-menu')) return closeMeMenu();
+  const item=(ic,label,fn,extra)=>h('button',{class:'me-item',type:'button',role:'menuitem',onclick:()=>{ closeMeMenu(false); fn(); }},icon(ic),h('span',{text:label}),extra||null);
+  const menu=h('div',{class:'me-menu',role:'menu','aria-label':'Menu'},
+    item('search','Search',openSearch),
+    item('bell','Alerts',()=>openAlerts(),alertsOff()?h('span',{class:'me-off',text:'Off'}):null),
+    item('palette','Colors and look',openTheme),
+    item('home','Home and account',openHome),
+    OWN_APP?null:item('chat','Send feedback',()=>openFeedback(S.tab)));
+  const catcher=h('div',{class:'me-catch',onclick:()=>closeMeMenu()});
+  const r=btn.getBoundingClientRect();
+  menu.style.top=Math.round(r.bottom+8)+'px'; menu.style.right=Math.max(12,Math.round(window.innerWidth-r.right))+'px';
+  const items=()=>[...menu.querySelectorAll('.me-item')];
+  menu.addEventListener('keydown',e=>{ const l=items(), i=l.indexOf(document.activeElement);
+    if(e.key==='Escape'){ e.preventDefault(); closeMeMenu(); }
+    else if(e.key==='ArrowDown'||e.key==='ArrowUp'){ e.preventDefault(); l[(i+(e.key==='ArrowDown'?1:-1)+l.length)%l.length].focus(); }
+    else if(e.key==='Tab') closeMeMenu(false); });
+  document.body.append(catcher,menu); btn.setAttribute('aria-expanded','true');
+  window.addEventListener('resize',closeMeMenu,{once:true});
+  items()[0].focus({preventScroll:true});
+}
+function closeMeMenu(refocus=true){
+  document.querySelectorAll('.me-menu,.me-catch').forEach(e=>e.remove());
+  const btn=$('meBtn'); btn.setAttribute('aria-expanded','false'); if(refocus) btn.focus({preventScroll:true});
+}
+/* TAB BAR STEPS ASIDE: scrolling down a long page shrinks it to the tab you're on and the +; scrolling up, the top, or a tap brings it back. */
+function tabbarScroll(){
+  const bar=document.querySelector('.tabbar'); let last=window.scrollY, ticking=false, travel=0;
+  const set=mini=>{ if(bar.classList.contains('mini')===mini) return; bar.classList.toggle('mini',mini); };
+  window.addEventListener('scroll',()=>{ if(ticking) return; ticking=true; requestAnimationFrame(()=>{ ticking=false;
+    const y=window.scrollY, room=document.documentElement.scrollHeight-window.innerHeight, dy=y-last; last=y;
+    if(document.querySelector('.sheet,.me-menu')) return;
+    if(y<60||room<240){ travel=0; return set(false); }
+    travel=(dy>0)===(travel>0)?travel+dy:dy;            // how far in one direction, so small jiggles don't flip it
+    if(travel>24) set(true); else if(travel<-24||y>=room-4&&dy<0) set(false); }); },{passive:true});
+  // in the small bar, tapping the tab you're on brings the whole bar back instead of reloading the tab
+  bar.addEventListener('click',e=>{ if(!bar.classList.contains('mini')) return; const t=e.target.closest('.tab'); if(!t) return;
+    e.preventDefault(); e.stopPropagation(); travel=0; set(false); },true);
+  bar.addEventListener('focusin',e=>{ if(e.target.matches(':focus-visible')) set(false); });   // keyboard users get the full bar
 }
 function go(tab){
   if(!V[tab]||!tabOn(tab)) tab='today';
   S.tab=tab; const main=$('main'); main.replaceChildren(); picBody();
   if(tab!=='lights') V.lights.hide();
   V[tab].mount(main);
-  renderTabs(); update(); window.scrollTo(0,0);
+  renderTabs(); update(); window.scrollTo(0,0); document.querySelector('.tabbar').classList.remove('mini');
   setTimeout(()=>{ if(S.tab===tab) maybeTip(tab); },700);
   if(location.hash.slice(1)!==tab){ try{ location.hash=tab; }catch(e){} }
 }
 let raf=0;
 function schedule(){ if(raf) return; raf=requestAnimationFrame(()=>{raf=0;update();}); }
 function update(){
-  renderBanner(); renderFaces(); renderBrand();
+  renderBanner(); renderMe(); renderBrand();
   try{ V[S.tab].update(); }catch(e){ console.error(e); }
   $('fab').hidden=true; const add=document.querySelector('.tab-add'); if(add) add.disabled=!S.canWrite; refreshProfiles(); updateBadge();
-  $('alertBtn').classList.toggle('off-dot',S.pushStatus==='off'||S.pushStatus==='install');   // a red dot while alerts are off on this phone
+  $('meBtn').classList.toggle('off-dot',alertsOff());   // a red dot while alerts are off on this phone
 }
 /** "Alex's Homebase": the name of whoever is signed in on this phone. */
 function renderBrand(){ const n=S.me&&S.profiles[S.me]&&S.profiles[S.me].name; const f=n?String(n).trim().split(/\s+/)[0]:'';
@@ -5353,10 +5439,7 @@ async function refreshProfiles(){
 async function boot(){
   if(lsGet(LSP+'home-bg','')==='photo') picLoadPhoto();
   $('brandMark').append(icon('home'));
-  $('themeBtn').append(icon('palette')); $('themeBtn').addEventListener('click',openTheme);
-  $('faces').addEventListener('click',openHome);
-  $('alertBtn').append(icon('bell')); $('alertBtn').addEventListener('click',openAlerts);
-  $('searchBtn').append(icon('search')); $('searchBtn').addEventListener('click',openSearch);
+  $('meBtn').addEventListener('click',openMeMenu); tabbarScroll();
   $('fab').append(icon('plus')); $('fab').addEventListener('click',fabAction);
   const hueBack=new URLSearchParams(location.search).get('hue');
   if(hueBack){ try{ localStorage.removeItem(LSP+'hue-pending'); history.replaceState(null,'',location.pathname+location.search.replace(/[?&]hue=[^&]*/,'').replace(/^&/,'?')+'#lights'); }catch(e){}
