@@ -52,6 +52,12 @@ const groc = [['Milk', 'dairy'], ['Eggs', 'dairy'], ['Coffee', ''], ['Bananas', 
 groc.forEach(([title], i) => put('tasks/g' + i, { title, list: 'grocery', who: 'both', done: i === 7, doneAt: i === 7 ? ago(2) : null, repeat: 'none', due: '', createdBy: i % 2 ? PARTNER : ME, createdAt: ago(10 + i) }));
 put('grocerystats/all', { items: Object.fromEntries([['coffee', 'Coffee', 9], ['milk', 'Milk', 8], ['eggs', 'Eggs', 7], ['bananas', 'Bananas', 6], ['bread', 'Bread', 5], ['dog food', 'Dog food', 4], ['avocados', 'Avocados', 4], ['yogurt', 'Yogurt', 3]]
   .map(([k, name, n]) => [k, { name, n, last: ago(24 * n) }])) });
+// dinners this week, Monday to Sunday (Dec 18): who cooks and what to buy
+{ const mon = k => day(-((T.getDay() + 6) % 7) + k);
+  [[0, 'Tacos', ME, ['Tortillas', 'Ground beef', 'Salsa', 'Avocados', 'Limes'], []], [1, 'Leftovers', '', [], []],
+   [2, 'Salmon and rice', PARTNER, ['Salmon', 'Rice', 'Broccoli', 'Lemons'], ['rice']], [3, 'Pasta night', ME, ['Pasta', 'Pasta sauce', 'Parmesan', 'Garlic bread'], []],
+   [4, 'Homemade pizza', PARTNER, ['Pizza dough', 'Mozzarella', 'Tomatoes', 'Basil'], []], [5, 'Soup and bread', ME, ['Carrots', 'Celery', 'Chicken broth', 'Bread'], []]]
+    .forEach(([k, name, cook, items, have]) => put('meals/' + mon(k), { date: mon(k), name, cook, items, have, createdBy: ME, createdAt: ago(60) })); }
 // bills
 put('bills/b1', { name: 'Rent', amount: 1450, due: day(9), anchor: day(9), repeat: 'monthly', autopay: false, who: 'both', history: [{ due: day(-21), paidOn: day(-22), by: ME, amount: 1450 }] });
 put('bills/b2', { name: 'Electric', amount: 112.4, due: day(5), anchor: day(5), repeat: 'monthly', autopay: false, who: PARTNER, history: [] });
