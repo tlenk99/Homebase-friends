@@ -893,6 +893,38 @@ body.pic-home .tab[aria-current="page"] .tab-ic{background:rgba(255,255,255,.2)}
 .hs-chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .hs-chip .n{font-size:12px;opacity:.85}
 
+/* OVERHAUL PART 2 */
+.cal-bar{display:flex;gap:8px;align-items:stretch}
+.cal-bar .seg{flex:1;min-width:0}.cal-bar .seg button{padding:7px 4px;min-height:44px}
+select.cal-show{width:auto;flex:none;min-height:44px;padding:6px 28px 6px 12px;font-size:14px;font-weight:600;border-radius:11px;background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%}
+.cal.cm{padding:0 4px 10px;gap:0}
+.cal.cm .dow{padding:4px 0 6px}
+.day.cm-day{aspect-ratio:auto;min-width:0;min-height:66px;align-items:stretch;justify-content:flex-start;padding:3px 1px 4px;gap:2px;border-top:1px solid var(--line);border-radius:0;color:var(--ink);overflow:hidden;cursor:pointer}
+.day.cm-day .num{align-self:center;width:24px;height:24px;font-size:13px;flex:none}
+.day.cm-day.today .num{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.day.cm-day.sel{background:var(--accent-soft);color:var(--ink);border-radius:8px}
+.day.cm-day.sel .num{color:var(--accent);font-weight:700}
+.day.cm-day.sel.today .num{background:var(--accent);color:var(--accent-ink)}
+.cm-pill{display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;line-height:15px;font-weight:600;text-align:left;padding:0 3px;border-radius:4px;background:color-mix(in srgb,var(--c) 17%,var(--surface));color:color-mix(in srgb,var(--c) 72%,var(--ink))}
+.cm-more{font-size:10px;line-height:13px;font-weight:700;color:var(--muted);text-align:left;padding:0 3px}
+.cal-row{box-shadow:inset 4px 0 0 var(--c)}
+.cal-daypanel{scroll-margin-top:76px}
+.cal-dayacts{justify-content:flex-start;margin-top:10px;gap:8px}
+.dv{display:grid;grid-template-columns:40px minmax(0,1fr);touch-action:pan-y;margin-top:4px}
+.dv-heads{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:4px;padding:0 0 8px 2px}
+.dv-person{display:flex;align-items:center;gap:6px;min-width:0;padding:6px 6px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.dv-pname{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+.dv-pname b,.dv-pname small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-pname b{font-size:14px}.dv-pname small{font-size:11.5px;color:var(--muted)}
+.dv .wk-hours span{right:6px;font-size:10px}
+.dv-cols{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% var(--hr)}
+.dv-col{position:relative;border-left:1px solid var(--line)}
+.dv-ev{position:absolute;border:0;border-left:3px solid var(--c);border-radius:8px;padding:4px 6px;font:inherit;text-align:left;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;gap:1px;align-items:flex-start;
+  background:color-mix(in srgb,var(--c) 16%,var(--surface));color:color-mix(in srgb,var(--c) 70%,var(--ink));z-index:1}
+.dv-ev.both{background:color-mix(in srgb,var(--surface-2) 85%,var(--surface));color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);border-left-color:var(--muted)}
+.dv-ev b{font-size:13px;line-height:1.2;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-ev span{font-size:11.5px;font-weight:500;opacity:.9;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-cols .wk-now{z-index:2}
 /* toast */
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:14px;font-size:14px;font-weight:500;box-shadow:var(--shadow);max-width:calc(100% - 32px);animation:fade .2s ease}
 .toast button{background:none;border:0;color:var(--accent-soft);font-weight:700;padding:2px 0}
@@ -1819,6 +1851,14 @@ function calTitle(it){ if(it.type==='event'){ const t=isWork(it.e)?(it.e.who&&!S
   if(it.type==='bill') return it.b.name||it.b.title||'Bill'; return it.t.title||it.t.text||'Task'; }
 function calOpen(it){ if(it.type==='event') return isWork(it.e)?openWork(it.e,{},it.date):openEvent(it.e); if(it.type==='bill') return openBill(it.b); return openTask(it.t); }
 const calTimed=it=>it.type==='event'&&!!it.e.time;
+/** One color for a calendar item: the person's color, gray for both, amber for bills (just-me homes keep the kind colors). */
+function calColor(it){ if(it.type==='bill') return 'var(--warn)';
+  if(SOLO()) return {event:'var(--accent)',work:'var(--work)',heart:'var(--heart)',task:'var(--muted)'}[calKind(it)]||'var(--accent)';
+  const w=calWhoOf(it); return w==='both'?'var(--muted)':pColor(w); }
+/** The short name shown in a month square or a person's column (the color already says whose). */
+function calShort(it){ return it.type==='event'&&isWork(it.e)?(it.e.title||'Work'):calTitle(it); }
+/** A list row with a stripe in the item's color. */
+function calRow(it){ const r=itemRow(it); r.classList.add('cal-row'); r.style.setProperty('--c',calColor(it)); return r; }
 function calSpan(it){ const st=toMin(it.e.time); let en=it.e.end?toMin(it.e.end):st+60; if(en<=st) en=1440; return [st,Math.min(en,1440)]; }
 function calWhoChips(){ if(SOLO()) return null;
   const set=w=>{ S.calWho=w; lsSet(LSP+'calwho',w); update(); };
@@ -1890,26 +1930,46 @@ function calWeek(c){
   const legend=calLegend();
   return [calNav(c,7,label),calWhoChips()?h('div',{style:'padding:0 12px 8px'},calWhoChips()):'',grid,legend];
 }
+/** Day view: one column per person (up to 3), an hour grid, things for both across every column in gray. */
 function calDay(c){
-  const T=today(), d=c.sel, items=agenda(d,d).filter(calKeep).filter(calWhoKeep);
-  const all=items.filter(it=>!calTimed(it)), timed=items.filter(calTimed).sort((a,b)=>toMin(a.e.time)-toMin(b.e.time));
-  const KC={event:'var(--accent)',work:'var(--work)',heart:'var(--heart)',bill:'var(--warn)',task:'var(--muted)'};
+  const T=today(), d=c.sel, items=agenda(d,d).filter(calKeep);
+  const all=items.filter(it=>!calTimed(it));
+  let ppl=SOLO()?[S.me]:homePeople().slice(0,3); if(!ppl.length||!ppl[0]) ppl=[S.me||'me'];
+  const n=ppl.length, colOf=it=>{ if(n<2) return 0; return ppl.indexOf(calWhoOf(it)); };
+  const timed=items.filter(calTimed).map(it=>{ const [st,en]=calSpan(it); return {it,st,en,col:colOf(it)}; });
+  let h0=7,h1=21; for(const x of timed){ h0=Math.min(h0,Math.floor(x.st/60)); h1=Math.max(h1,Math.ceil(x.en/60)); }
+  const HR=52, top=m=>((m-h0*60)/60*HR), H=(h1-h0)*HR;
+  const now=new Date(), nowMin=now.getHours()*60+now.getMinutes();
   const body=h('div',{class:'dy',style:'padding:4px 12px 14px'});
-  if(all.length) body.append(h('div',{class:'card',style:'box-shadow:none;border:1px solid var(--line)'},all.map(itemRow)));
-  const now=new Date(), nowMin=now.getHours()*60+now.getMinutes(); let nowShown=d!==T;
-  const nowLine=()=>h('div',{class:'dy-now',text:fmtTime(`${now.getHours()}:${pad(now.getMinutes())}`)});
-  for(const it of timed){
-    if(!nowShown&&toMin(it.e.time)>nowMin){ body.append(nowLine()); nowShown=true; }
-    const [hh,mm]=it.e.time.split(':').map(Number);
-    const sub=[it.e.end?'Until '+fmtTime(it.e.end)+(it.e.end<=it.e.time?' (next day)':''):'',it.e.who&&it.e.who!=='both'&&!SOLO()&&!isWork(it.e)?whoName(it.e.who):''].filter(Boolean).join(' · ');
-    body.append(h('div',{class:'dy-row'},h('div',{class:'dy-t'},`${hh%12||12}:${pad(mm)}`,h('small',{text:hh>=12?'PM':'AM'})),
-      h('button',{type:'button',class:'dy-card',style:`--c:${SOLO()?KC[calKind(it)]:calWhoOf(it)==='both'?'var(--muted)':pColor(calWhoOf(it))}`,onclick:()=>calOpen(it)},h('b',{text:calTitle(it)}),sub?h('span',{text:sub}):null)));
-  }
-  if(!nowShown&&timed.length) body.append(nowLine());
-  if(!items.length) body.append(h('div',{class:'empty'},h('strong',{text:'Nothing on this day.'}),S.canWrite?'Tap + to add a plan for this day.':''));
+  if(all.length) body.append(h('div',{class:'card',style:'box-shadow:none;border:1px solid var(--line)'},all.map(calRow)));
+  if(!items.length) body.append(h('div',{class:'empty',style:'padding:4px 4px 0'},h('strong',{text:'Nothing on this day.'}),S.canWrite?'Tap + to add a plan for this day.':''));
+  const grid=h('div',{class:'dv',style:`--n:${n}`});
+  grid.append(h('div'));
+  grid.append(h('div',{class:'dv-heads'},ppl.map(id=>{
+    const named=!!(S.profiles[id]&&S.profiles[id].name), sub=[];
+    if(named&&id===S.me) sub.push('You');
+    if(d===T&&timed.some(x=>x.it.type==='event'&&isWork(x.it.e)&&(n<2||x.col===ppl.indexOf(id))&&x.st<=nowMin&&x.en>nowMin)) sub.push('At work');
+    return h('div',{class:'dv-person'},S.profiles[id]?pDot(id,26):h('i',{class:'pdot',style:'--s:26px;background:var(--accent)'}),
+      h('div',{class:'dv-pname'},h('b',{text:named?firstName(id):'You'}),sub.length?h('small',{text:sub.join(' · ')}):null)); })));
+  const hrs=h('div',{class:'wk-hours',style:`height:${H}px`});
+  for(let hr=h0+1;hr<h1;hr++) hrs.append(h('span',{style:`top:${(hr-h0)*HR}px`,text:`${hr%12||12} ${hr<12?'AM':'PM'}`}));
+  const cols=h('div',{class:'dv-cols',style:`height:${H}px;--hr:${HR}px`});
+  const colEls=ppl.map(()=>h('div',{class:'dv-col'})); cols.append(...colEls);
+  const block=(x,style,name)=>{ const ht=Math.max(20,top(x.en)-top(x.st)-2);
+    return h('button',{type:'button',class:'dv-ev'+(x.col<0&&n>1?' both':''),style:`--c:${calColor(x.it)};top:${top(x.st)}px;height:${ht}px;${style}`,
+      'aria-label':`${calTitle(x.it)}, ${timeRange(x.it.e)}`,onclick:()=>calOpen(x.it)},h('b',{text:name}),ht>=38?h('span',{text:timeRange(x.it.e)}):null); };
+  // Lay out each column with its own things plus the things for everyone; things for everyone that overlap nothing span all columns.
+  const per=colEls.map((_,i)=>calLanes(timed.filter(x=>x.col===i||x.col<0).map(x=>({...x,src:x}))));
+  const span=new Set(timed.filter(x=>x.col<0&&per.every(list=>{ const y=list.find(z=>z.src===x); return y&&y.of===1; })));
+  span.forEach(x=>cols.append(block(x,'left:2px;right:2px',calTitle(x.it))));
+  per.forEach((list,i)=>{ for(const y of list){ if(span.has(y.src)) continue; const w=100/y.of;
+    colEls[i].append(block(y,`left:calc(${y.lane*w}% + 2px);width:calc(${w}% - 4px)`,y.col<0?calTitle(y.it):calShort(y.it))); } });
+  if(d===T&&nowMin>=h0*60&&nowMin<=h1*60) cols.append(h('div',{class:'wk-now',style:`top:${top(nowMin)}px`}));
+  grid.append(hrs,cols);
+  body.append(grid);
   if(S.canWrite) body.append(h('div',{class:'btn-row',style:'justify-content:center'},h('button',{class:'btn small',type:'button',onclick:()=>openEvent(null,{date:d})},icon('plus'),'Event')));
   calSwipe(body,c,1);
-  return [calNav(c,1,`${WD[wday(d)]}, ${MON[parse(d).m-1]} ${parse(d).d}`),calWhoChips()?h('div',{style:'padding:0 12px 8px'},calWhoChips()):'',body];
+  return [calNav(c,1,`${WD[wday(d)]}, ${MON[parse(d).m-1]} ${parse(d).d}`),body];
 }
 V.calendar={
   mount(root){
@@ -1924,9 +1984,12 @@ V.calendar={
     const c=S.cal, T=today();
     if((S.calFilter==='bills'&&!featOn('bills'))||(S.calFilter==='tasks'&&!featOn('lists'))) S.calFilter='all';
     const setF=f=>{ S.calFilter=f; lsSet(LSP+'calfilter',f); update(); }, setV=v=>{ S.calView=v; lsSet(LSP+'calview',v); update(); };
-    this.ctl.replaceChildren(
+    const show=h('select',{class:'cal-show','aria-label':'Show'},CAL_FILTERS.filter(([k])=>k==='bills'?featOn('bills'):k==='tasks'?featOn('lists'):true).map(([k,l])=>{
+      const o=h('option',{value:k,text:k==='all'?'Show all':l+' only'}); if(S.calFilter===k) o.selected=true; return o; }));
+    show.onchange=()=>setF(show.value);
+    this.ctl.replaceChildren(h('div',{class:'cal-bar'},
       h('div',{class:'seg',role:'group','aria-label':'Calendar view'},[['day','Day'],['week','Week'],['month','Month'],['list','List']].map(([k,l])=>h('button',{'aria-pressed':String(S.calView===k),onclick:()=>setV(k)},l))),
-      h('div',{class:'qchips',role:'group','aria-label':'Show'},CAL_FILTERS.filter(([k])=>k==='bills'?featOn('bills'):k==='tasks'?featOn('lists'):true).map(([k,l])=>h('button',{type:'button','aria-pressed':String(S.calFilter===k),onclick:()=>setF(k)},l))));
+      show));
     const showWork=S.calFilter==='all'||S.calFilter==='work';
     if(S.calView==='week'||S.calView==='day'){
       this.card.className='card'; this.card.style.marginTop='12px';
@@ -1956,22 +2019,27 @@ V.calendar={
       h('button',{class:'btn small',onclick:()=>{const t=parse(T);c.y=t.y;c.m=t.m;c.sel=T;update();}},'Today'),
       h('button',{class:'icon-btn','aria-label':'Previous month',onclick:()=>shift(-1)},icon('left')),
       h('button',{class:'icon-btn','aria-label':'Next month',onclick:()=>shift(1)},icon('right')));
-    const grid=h('div',{class:'cal',role:'grid'}); WD.forEach(d=>grid.append(h('div',{class:'dow',text:d[0]+d[1]})));
+    const grid=h('div',{class:'cal cm'}); WD.forEach(d=>grid.append(h('div',{class:'dow',text:d[0]+d[1]})));
     for(let i=0;i<cells;i++){
       const d=addDays(start,i), its=byDate[d]||[], p=parse(d);
-      const kinds=[...new Set(its.map(it=>it.type==='event'?(isWork(it.e)?'work':(isBigDay(it.e)||it.e.kind==='date')?'heart':'event'):it.type))].slice(0,4);
-      const whose=SOLO()?null:[...new Set(its.map(calWhoOf))].slice(0,4);
-      grid.append(h('button',{class:'day'+(p.m!==c.m?' other':'')+(d===T?' today':'')+(d===c.sel?' sel':''),
-        'aria-label':`${fmtDate(d,true)}${its.length?', '+its.length+' item'+(its.length>1?'s':''):''}`,
-        onclick:()=>{c.sel=d;if(p.m!==c.m){c.y=p.y;c.m=p.m;}update();}},
-        h('span',{class:'num',text:p.d}),h('span',{class:'dots'},whose?whose.map(w=>h('i',{style:`background:${w==='both'?'var(--muted)':pColor(w)}`})):kinds.map(k=>h('i',{class:k})))));
+      const rank=it=>it.type==='event'?(calTimed(it)?0:1):it.type==='bill'?2:3;
+      const pills=[...its].sort((x,y)=>rank(x)-rank(y)).slice(0,2).map(it=>h('span',{class:'cm-pill',style:`--c:${calColor(it)}`,text:calShort(it)}));
+      if(its.length>2) pills.push(h('span',{class:'cm-more',text:`+${its.length-2}`}));
+      grid.append(h('button',{type:'button',class:'day cm-day'+(p.m!==c.m?' other':'')+(d===T?' today':'')+(d===c.sel?' sel':''),
+        'aria-label':`${fmtDate(d,true)}${its.length?': '+its.map(calTitle).join(', '):''}`,
+        onclick:()=>{c.sel=d;c.peek=true;if(p.m!==c.m){c.y=p.y;c.m=p.m;}update();}},
+        h('span',{class:'num',text:p.d}),...pills));
     }
     const legend=calLegend();
     this.card.replaceChildren(head,grid,legend);
     const sel=agenda(c.sel,c.sel).filter(calKeep);
+    const openDay=()=>{ S.calView='day'; lsSet(LSP+'calview','day'); update(); window.scrollTo(0,0); };
     this.day.replaceChildren(section(fmtDate(c.sel,true),
-      sel.length?h('div',{class:'card'},sel.map(itemRow)):emptyCard('Nothing on this day.',S.canWrite?'Tap + to add a plan for this day.':''),
-      S.canWrite?h('button',{class:'link',onclick:()=>openEvent(null,{date:c.sel})},'+ Event'):null));
+      h('div',null,sel.length?h('div',{class:'card'},sel.map(calRow)):emptyCard('Nothing on this day.',S.canWrite?'Tap + to add a plan for this day.':''),
+        h('div',{class:'btn-row cal-dayacts'},h('button',{class:'btn small',type:'button',onclick:openDay},icon('cal'),'See the day'),
+          S.canWrite?h('button',{class:'btn small',type:'button',onclick:()=>openEvent(null,{date:c.sel})},icon('plus'),'Event'):null))));
+    this.day.className='cal-daypanel';
+    if(c.peek){ c.peek=false; const el=this.day; requestAnimationFrame(()=>{ const r=el.getBoundingClientRect(); if(r.top>innerHeight*.6) el.scrollIntoView({behavior:'smooth',block:'start'}); }); }
     this.work.replaceChildren(showWork?workSection():'');
   }
 };
