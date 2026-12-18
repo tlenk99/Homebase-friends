@@ -1068,6 +1068,58 @@ select.cal-show{width:auto;flex:none;min-height:44px;padding:6px 28px 6px 12px;f
 .dv-ev b{font-size:13px;line-height:1.2;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dv-ev span{font-size:11.5px;font-weight:500;opacity:.9;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dv-cols .wk-now{z-index:2}
+/* OVERHAUL PART 4: lists home tiles, groceries by aisle, bills month line */
+.l4-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.l4-tile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:132px;padding:16px;border:0;border-radius:18px;background:var(--surface);box-shadow:var(--shadow);color:var(--ink);text-align:left;font:inherit}
+.l4-tile:active{transform:scale(.98)}
+.l4-tile .l4-ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;margin-bottom:auto;background:var(--accent-soft);color:var(--accent)}
+.l4-tile .l4-ic svg{width:22px;height:22px}
+.l4-tile.l4-grocery .l4-ic{background:color-mix(in srgb,#3E9B4F 16%,var(--surface));color:color-mix(in srgb,#3E9B4F 80%,var(--ink))}
+.l4-tile b{font-family:var(--font-display);font-weight:700;font-size:19px;letter-spacing:-.01em;margin-top:14px}
+.l4-sub{font-size:14px;color:var(--muted)}
+.l4-red{color:var(--bad)}
+.l4-hero{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.l4-back{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin-left:-6px;padding:0 10px 0 2px;border:0;background:none;color:var(--accent);font-weight:600;font-size:15px}
+.l4-back svg{width:20px;height:20px}
+.l4-titlebar{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%}
+.l4-shop{min-height:44px;border-radius:999px;padding:8px 16px}
+.l4-shop[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.l4-gadd{margin-top:12px;padding:0;border:0}
+.l4-usual{margin-top:16px}
+.l4-usual-head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 6px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.l4-usual-head .linkbtn{text-transform:none;letter-spacing:0;font-size:14px;min-height:44px;padding:0 2px}
+.l4-chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
+.l4-chips::-webkit-scrollbar{display:none}
+.l4-chip{flex:none;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:600 15px/1 var(--font-body);white-space:nowrap}
+.l4-aisle{margin-top:18px}
+.l4-aisle-head{display:flex;align-items:baseline;gap:8px;margin:0 4px 8px;font-weight:600;font-size:16px}
+.l4-n{font-size:14px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.l4-who{width:9px;height:9px;border-radius:50%;flex:none;margin-right:4px}
+.l4-month{padding:16px 16px 14px;margin-top:14px}
+.l4-month-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.l4-month-head b{font-family:var(--font-display);font-weight:700;font-size:19px}
+.l4-month-head span{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.l4-track{position:relative;height:16px;margin:34px 8px 0}
+.l4-line,.l4-fill{position:absolute;left:0;top:6px;height:4px;border-radius:2px}
+.l4-line{right:0;background:var(--surface-2)}
+.l4-fill{background:var(--accent)}
+.l4-dot{position:absolute;top:1px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--surface);border:2.5px solid var(--warn);box-sizing:border-box}
+.l4-dot.paid{background:var(--accent);border-color:var(--accent)}
+.l4-dot.late{border-color:var(--bad)}
+.l4-today{position:absolute;top:-6px;bottom:-6px;width:2px;margin-left:-1px;background:var(--ink);border-radius:1px}
+.l4-today small{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:2px;font-size:12px;font-weight:600;white-space:nowrap}
+.l4-ticks{position:relative;height:18px;margin:8px 8px 0;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.l4-ticks span{position:absolute;transform:translateX(-50%)}
+.l4-totals{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.l4-tot{background:var(--surface-2);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+.l4-tot span{font-size:13px;color:var(--muted)}
+.l4-tot b{font-family:var(--font-display);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.l4-tot.paid b{color:var(--accent)}
+.l4-tot.left b{color:var(--warn)}
+.l4-amt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.l4-split{font-size:12px;color:var(--muted)}
+.l4-payer{display:inline-flex}
+
 /* toast */
 .toast{position:fixed;z-index:30;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;align-items:center;gap:14px;font-size:14px;font-weight:500;box-shadow:var(--shadow);max-width:calc(100% - 32px);animation:fade .2s ease}
 .toast button{background:none;border:0;color:var(--accent-soft);font-weight:700;padding:2px 0}
@@ -2366,46 +2418,67 @@ function workSection(){
   return section('Work schedules',[card,actions]);
 }
 
-/* LISTS */
+/* LISTS: opens on big tiles (To-do, Groceries) and what's due today; a tile opens that list.
+   S.listTab remembers the last list. Any code that sets S.listTab and then calls go('lists') lands on that list directly. */
+let LIST_JUMP=false;
+(()=>{ let v=S.listTab; Object.defineProperty(S,'listTab',{configurable:true,enumerable:true,get:()=>v,set:x=>{ v=x; LIST_JUMP=true; }}); })();
+S.listHome=true;
 V.lists={
+  stay:false,
+  /** Re-draw the current list screen without going back to the tiles. */
+  reopen(){ this.stay=true; go('lists'); },
   mount(root){
-    root.append(h('div',{class:'hero'},h('h1',{text:'Lists'})));
-    if(!featOn('groceries')) S.listTab='todo'; else if(!featOn('lists')) S.listTab='grocery';
+    if(LIST_JUMP) S.listHome=false; else if(!this.stay) S.listHome=true;
+    this.stay=false;
     const both=featOn('groceries')&&featOn('lists');
-    const seg=h('div',{class:'seg',role:'group','aria-label':'List'},
-      [['todo','To-do'],['grocery','Groceries']].map(([k,l])=>h('button',{'aria-pressed':String(S.listTab===k),onclick:()=>{S.listTab=k;go('lists');}},l)));
-    const bar=h('div',{class:'toolbar'},both?seg:null);
-    if(S.listTab==='todo') bar.append(h('div',{class:'seg',style:'flex:0 0 auto;min-width:0'},
-      [['all','Everyone'],['mine','Mine']].map(([k,l])=>h('button',{'aria-pressed':String(S.listFilter===k),onclick:()=>{S.listFilter=k;go('lists');}},l))));
-    root.append(bar);
-    this.box=h('div',{class:'card',style:'margin-top:14px'});
-    if(S.listTab==='grocery'&&S.canWrite&&db){
-      const inp=h('input',{type:'text',id:'grocery-input',placeholder:'Add items, separated by commas',autocomplete:'off',enterkeyhint:'done','aria-label':'Add grocery item'});
-      this.box.append(h('form',{class:'addbar',onsubmit:async ev=>{ev.preventDefault();const v=inp.value.trim();if(!v)return;inp.value='';
-        await addGrocery(v.split(/\s*,\s*/).filter(Boolean));}},
-        inp,h('button',{class:'btn primary',type:'submit'},'Add')));
+    if(!featOn('groceries')) S.listTab='todo'; else if(!featOn('lists')) S.listTab='grocery';
+    LIST_JUMP=false;
+    if(!both) S.listHome=false;
+    shopCheck();
+    this.box=null; this.slot=h('div'); this.extra=h('div');
+    if(S.listHome){ root.append(h('div',{class:'hero'},h('h1',{text:'Lists'})),this.slot); return; }
+    const groc=S.listTab==='grocery';
+    const back=both?h('button',{class:'l4-back',type:'button',onclick:()=>{ S.listHome=true; this.reopen(); }},icon('left'),'Lists'):null;
+    const shop=groc&&'wakeLock' in navigator?h('button',{class:'btn l4-shop','aria-pressed':String(SHOP.on),type:'button',onclick:e=>shopToggle(e.currentTarget)},icon('cart'),SHOP.on?'Shopping':'Shop'):null;
+    root.append(h('div',{class:'hero l4-hero'},back,h('div',{class:'l4-titlebar'},h('h1',{text:groc?'Groceries':'To-do'}),shop)));
+    if(groc){
+      if(S.canWrite&&db){
+        const inp=h('input',{type:'text',id:'grocery-input',placeholder:'Add items, separated by commas',autocomplete:'off',enterkeyhint:'done','aria-label':'Add grocery item'});
+        root.append(h('form',{class:'addbar l4-gadd',onsubmit:async ev=>{ev.preventDefault();const v=inp.value.trim();if(!v)return;inp.value='';
+          await addGrocery(v.split(/\s*,\s*/).filter(Boolean));}},
+          inp,h('button',{class:'btn primary',type:'submit'},'Add')));
+      }
+      root.append(this.slot,this.extra); return;
     }
-    this.slot=h('div'); this.box.append(this.slot); root.append(this.box); this.extra=h('div'); root.append(this.extra);
+    root.append(h('div',{class:'toolbar'},h('div',{class:'seg',style:'flex:0 0 auto;min-width:0'},
+      [['all','Everyone'],['mine','Mine']].map(([k,l])=>h('button',{'aria-pressed':String(S.listFilter===k),onclick:()=>{S.listFilter=k;this.reopen();}},l)))));
+    this.box=h('div',{class:'card',style:'margin-top:14px'},this.slot); root.append(this.box,this.extra);
   },
   update(){
-    const T=today(); this.slot.replaceChildren(); this.extra.replaceChildren();
-    if(S.listTab==='grocery'){
-      const items=S.tasks.filter(t=>t.list==='grocery');
-      const us=S.canWrite&&db?groceryUsuals():[];
-      if(us.length) this.slot.append(h('div',{class:'usual'},us.map(u=>h('button',{class:'u',type:'button',onclick:async()=>{ await addGrocery([u.name]); toast(`Added ${u.name}`); }},'+ '+u.name)),
-        h('button',{class:'linkbtn',type:'button',onclick:openUsuals},'Edit')));
-      else if(S.canWrite&&db&&items.length) this.slot.append(h('div',{class:'usual-hint',text:'Things you add often will show up here as one-tap buttons.'}));
-      if(!items.length){this.slot.append(h('div',{class:'empty'},h('strong',{text:'The grocery list is empty.'}),'Add items above. Either of you can check them off at the store.'));return;}
-      const open=items.filter(t=>!t.done), order=(window.SECTIONS||[]).map(x=>x[0]);
-      const bySec={}; for(const t of open)(bySec[sectionOf(t)]=bySec[sectionOf(t)]||[]).push(t);
-      const secs=Object.keys(bySec).sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
-      for(const k of secs){ this.slot.append(h('div',{class:'group-label',text:sectionLabel(k)})); bySec[k].sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt))).forEach(t=>this.slot.append(taskRow(t))); }
-      const checked=items.filter(t=>t.done);
-      if(checked.length){ this.slot.append(h('div',{class:'group-label',text:'In the cart'})); checked.forEach(t=>this.slot.append(taskRow(t))); }
-      if(checked.length&&S.canWrite) this.extra.append(h('div',{class:'btn-row',style:'margin-top:12px'},
-        h('button',{class:'btn',onclick:async()=>{for(const t of checked) await safe(()=>ref('tasks',t.id).delete()); toast(`Cleared ${checked.length} item${checked.length>1?'s':''}`);}},`Clear ${checked.length} checked`)));
-      return;
-    }
+    this.slot.replaceChildren(); this.extra.replaceChildren();
+    if(S.listHome) return renderListHome(this.slot);
+    if(S.listTab==='grocery') return renderGroceries(this.slot,this.extra);
+    renderTodo(this.slot,this.extra);
+  }
+};
+/** The Lists home: a tile per list, then what's due today. */
+function renderListHome(slot){
+  const T=today(), todo=S.tasks.filter(t=>t.list!=='grocery'&&!t.done), late=todo.filter(t=>isDate(t.due)&&t.due<T).length;
+  const gn=S.tasks.filter(t=>t.list==='grocery'&&!t.done).length;
+  const tile=(k,title,ic,sub,label)=>h('button',{class:'l4-tile l4-'+k,type:'button','aria-label':label,onclick:()=>{ S.listTab=k; go('lists'); }},
+    h('span',{class:'l4-ic'},icon(ic)),h('b',{text:title}),h('span',{class:'l4-sub'},sub));
+  const tiles=h('div',{class:'l4-tiles'});
+  if(featOn('lists')) tiles.append(tile('todo','To-do','list',[h('span',{class:late?'l4-red':'',text:todo.length?`${todo.length} open`:'All clear'}),late?h('span',{class:'l4-red',text:` · ${late} late`}):null],
+    `To-do, ${todo.length} open${late?`, ${late} late`:''}`));
+  if(featOn('groceries')) tiles.append(tile('grocery','Groceries','cart',gn?`${gn} to buy`:'List empty',`Groceries, ${gn} to buy`));
+  slot.append(tiles);
+  if(!featOn('lists')) return;
+  const due=todo.filter(t=>isDate(t.due)&&t.due<=T).sort((a,b)=>a.due.localeCompare(b.due));
+  slot.append(section('Due today',due.length?h('div',{class:'card'},due.map(t=>taskRow(t,{showDue:t.due<T}))):emptyCard('Nothing due today.','To-dos with a due date show up here on the day.')));
+}
+/** The To-do list (kept as its own function so other screens can reuse it). */
+function renderTodo(slot,extra){
+    const T=today();
     let tasks=S.tasks.filter(t=>t.list!=='grocery');
     if(S.listFilter==='mine') tasks=tasks.filter(t=>t.who==='both'||t.who===S.me||!t.who);
     const open=tasks.filter(t=>!t.done), done=tasks.filter(t=>t.done).sort((a,b)=>String(b.doneAt).localeCompare(String(a.doneAt)));
@@ -2418,29 +2491,82 @@ V.lists={
       ['Anytime','',open.filter(t=>!isDate(t.due))]];
     let any=false;
     for(const [label,cls,list] of groups){ if(!list.length) continue; any=true;
-      this.slot.append(h('div',{class:'group-label '+cls,text:label})); list.forEach(t=>this.slot.append(taskRow(t))); }
-    if(!any) this.slot.append(h('div',{class:'empty'},h('strong',{text:'All clear.'}),'Add a to-do or a repeating chore (trash night, filter changes, oil changes) with +.'));
+      slot.append(h('div',{class:'group-label '+cls,text:label})); list.forEach(t=>slot.append(taskRow(t))); }
+    if(!any) slot.append(h('div',{class:'empty'},h('strong',{text:'All clear.'}),'Add a to-do or a repeating chore (trash night, filter changes, oil changes) with +.'));
     if(done.length){
       const card=h('div',{class:'card'}); done.slice(0,8).forEach(t=>card.append(taskRow(t)));
-      this.extra.append(section('Done',card,S.canWrite?h('button',{class:'link',onclick:async()=>{for(const t of done) await safe(()=>ref('tasks',t.id).delete());toast('Cleared done tasks');}},'Clear'):null));
+      extra.append(section('Done',card,S.canWrite?h('button',{class:'link',onclick:async()=>{for(const t of done) await safe(()=>ref('tasks',t.id).delete());toast('Cleared done tasks');}},'Clear'):null));
     }
+}
+/** Groceries by aisle, with "Your usuals" chips on top. */
+function renderGroceries(slot,extra){
+  const items=S.tasks.filter(t=>t.list==='grocery');
+  const us=S.canWrite&&db?groceryUsuals():[];
+  if(us.length) slot.append(h('div',{class:'l4-usual'},h('div',{class:'l4-usual-head'},h('span',{text:'Your usuals'}),h('button',{class:'linkbtn',type:'button',onclick:openUsuals},'Edit')),
+    h('div',{class:'l4-chips'},us.map(u=>h('button',{class:'l4-chip',type:'button','aria-label':'Add '+u.name,onclick:async()=>{ await addGrocery([u.name]); toast(`Added ${u.name}`); }},'+ '+u.name)))));
+  else if(S.canWrite&&db&&items.length) slot.append(h('div',{class:'usual-hint',text:'Things you add often will show up here as one-tap buttons.'}));
+  if(!items.length){ slot.append(h('div',{class:'card',style:'margin-top:14px'},h('div',{class:'empty'},h('strong',{text:'The grocery list is empty.'}),'Add items above. Either of you can check them off at the store.'))); return; }
+  const by={}; for(const t of items)(by[aisleOf(t)]=by[aisleOf(t)]||[]).push(t);
+  const age=(a,b)=>String(a.createdAt).localeCompare(String(b.createdAt));
+  for(const [k,label] of AISLES){ const list=by[k]; if(!list) continue;
+    const open=list.filter(t=>!t.done).sort(age), got=list.filter(t=>t.done).sort(age);
+    slot.append(h('section',{class:'l4-aisle'},h('div',{class:'l4-aisle-head'},h('span',{text:label}),h('span',{class:'l4-n',text:String(open.length),'aria-label':`${open.length} left`})),
+      h('div',{class:'card'},[...open,...got].map(groceryRow))));
   }
-};
+  const checked=items.filter(t=>t.done);
+  if(checked.length&&S.canWrite) extra.append(h('div',{class:'btn-row',style:'margin-top:14px'},
+    h('button',{class:'btn',onclick:async()=>{for(const t of checked) await safe(()=>ref('tasks',t.id).delete()); toast(`Cleared ${checked.length} item${checked.length>1?'s':''}`);}},`Clear ${checked.length} checked`)));
+}
+/** A grocery row with a small dot in the color of whoever added it. */
+function groceryRow(t){
+  const row=taskRow(t); const m=row.querySelector('.row-meta'); if(m) m.remove();
+  if(!SOLO()&&t.createdBy&&S.profiles[t.createdBy]) row.append(h('span',{class:'l4-who',style:`background:${pColor(t.createdBy)}`,role:'img','aria-label':'Added by '+(t.createdBy===S.me?'you':firstName(t.createdBy))}));
+  return row;
+}
+/* Aisles: guessed from the name (quickparse word list), and remembered per home once someone moves an item (grocerystats/all .aisles). */
+const AISLES=[['produce','Produce'],['dairy','Dairy and eggs'],['meat','Meat and fish'],['bakery','Bakery'],['pantry','Pantry'],['frozen','Frozen'],['drinks','Drinks'],['household','Household'],['pets','Pet'],['other','Other']];
+const AISLE_FOLD={deli:'meat',snacks:'pantry',personal:'household',baby:'household'};
+const foldAisle=k=>AISLE_FOLD[k]||(AISLES.some(a=>a[0]===k)?k:'other');
+const aisleLabel=k=>(AISLES.find(a=>a[0]===k)||AISLES[AISLES.length-1])[1];
+function aisleOf(t){
+  if(t.section) return foldAisle(t.section);
+  const mem=S.gstats&&S.gstats.aisles, k=gkey(t.title);
+  if(mem&&k&&mem[k]) return foldAisle(mem[k]);
+  return foldAisle(window.grocerySection?window.grocerySection(t.title):'other');
+}
+async function rememberAisle(title,sec){
+  if(!db||!S.canWrite) return; const k=gkey(title); if(!k||!sec) return;
+  const r=db.doc('grocerystats/all');
+  try{ if(S.gstatsExists) await r.update({aisles:{[k]:sec}}); else await r.set({items:{},aisles:{[k]:sec}}); }catch(e){ /* not critical */ }
+}
+/* Shop: keeps the screen awake while the grocery list is open. Hidden where the phone can't do it. */
+const SHOP={on:false,lock:null,iv:0};
+async function shopLock(){ try{ SHOP.lock=await navigator.wakeLock.request('screen'); SHOP.lock.addEventListener('release',()=>{ SHOP.lock=null; }); return true; }catch(e){ return false; } }
+function shopOff(){ SHOP.on=false; clearInterval(SHOP.iv); if(SHOP.lock){ SHOP.lock.release().catch(()=>{}); SHOP.lock=null; } }
+/** Turns Shop off once the grocery list is no longer on screen. */
+function shopCheck(){ if(SHOP.on&&!(S.tab==='lists'&&!S.listHome&&S.listTab==='grocery')) shopOff(); }
+async function shopToggle(btn){
+  if(SHOP.on) shopOff();
+  else { if(!await shopLock()){ toast("This phone won't keep the screen on."); return; } SHOP.on=true;
+    SHOP.iv=setInterval(()=>{ if(!document.querySelector('.l4-shop')) shopOff(); },4000);
+    toast('The screen stays on while you shop.'); }
+  btn.setAttribute('aria-pressed',String(SHOP.on)); btn.replaceChildren(icon('cart'),SHOP.on?'Shopping':'Shop');
+}
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&SHOP.on&&!SHOP.lock){ if(document.querySelector('.l4-shop')) shopLock(); else shopOff(); } });
 
-/* BILLS */
+/* BILLS: the month as a line (each bill a dot, filled once paid), then what's next. */
 V.bills={
-  mount(root){ root.append(h('div',{class:'hero'},h('h1',{text:'Bills'}),h('p',{text:'Tap Pay once a bill is paid, and it moves off the list. Autopay bills mark themselves paid on the due date.'}))); this.slot=h('div'); root.append(this.slot); },
+  mount(root){ root.append(h('div',{class:'hero'},h('h1',{text:'Bills'}))); this.slot=h('div'); root.append(this.slot); },
   update(){
     const T=today(), s=this.slot; s.replaceChildren();
-    s.append(h('div',{class:'section'},billStats()));
+    if(!S.bills.length){ s.append(section('Your bills',emptyCard('No bills yet.','Add rent, utilities, insurance and card payments with +. Each one rolls to its next due date when you mark it paid.')),subsSection()); return; }
+    s.append(billMonth());
     // subscriptions have their own section; late ones also show under Late
     const active=S.bills.filter(b=>isDate(b.due)).sort((a,b)=>a.due.localeCompare(b.due)), plain=active.filter(b=>!b.sub);
-    const late=active.filter(b=>b.due<T), soon=plain.filter(b=>b.due>=T&&dn(b.due)-dn(T)<=14), later=plain.filter(b=>dn(b.due)-dn(T)>14);
-    if(!S.bills.length){ s.append(section('Your bills',emptyCard('No bills yet.','Add rent, utilities, insurance and card payments with +. Each one rolls to its next due date when you mark it paid.')),subsSection()); return; }
-    s.append(subsSection());
+    const late=active.filter(b=>b.due<T), next=plain.filter(b=>b.due>=T);
     if(late.length) s.append(section('Late',h('div',{class:'alert-card'},late.map(b=>billRow(b)))));
-    if(soon.length) s.append(section('Next 2 weeks',h('div',{class:'card'},soon.map(b=>billRow(b)))));
-    if(later.length) s.append(section('Later',h('div',{class:'card'},later.map(b=>billRow(b,null,{pay:false})))));
+    if(next.length) s.append(section('Next up',h('div',{class:'card'},next.map(nextBillRow))));
+    s.append(subsSection());
     const recent=[]; for(const b of S.bills) for(const p of (b.history||[]).slice(0,3)) recent.push({b,p});
     recent.sort((x,y)=>String(y.p.paidOn).localeCompare(String(x.p.paidOn)));
     if(recent.length) s.append(section('Recently paid',h('div',{class:'card'},recent.slice(0,6).map(({b,p})=>h('div',{class:'row'},
@@ -2449,7 +2575,41 @@ V.bills={
       h('span',{class:'amount',text:money(p.amount)}))))));
   }
 };
-
+/** This month's bills on a line from day 1 to the last day: filled dot = paid (from the bill's history), open dot = still to pay. */
+function billMonth(){
+  const T=today(), t=parse(T), last=dim(t.y,t.m), [a,z]=monthBounds(), dots=[];
+  for(const b of S.bills){
+    for(const p of b.history||[]) if(isDate(p.due)&&p.due>=a&&p.due<=z) dots.push({b,d:p.due,paid:true,amt:Number(p.amount)||0});
+    if(isDate(b.due)&&!b.paid) for(const d of between(b.anchor||b.due,b.repeat||'none',b.due>a?b.due:a,z)) dots.push({b,d,paid:false,amt:Number(b.amount)||0});
+  }
+  const pos=d=>last>1?((parse(d).d-1)/(last-1))*100:0;
+  const paid=dots.filter(x=>x.paid), left=dots.filter(x=>!x.paid);
+  const sum=l=>l.reduce((n,x)=>n+x.amt,0);
+  const track=h('div',{class:'l4-track','aria-hidden':'true'},h('span',{class:'l4-line'}),h('span',{class:'l4-fill',style:`width:${pos(T)}%`}),
+    dots.sort((x,y)=>x.d.localeCompare(y.d)||(y.paid-x.paid)).map((x,i,l)=>{ let n=0; while(i-n>0&&l[i-n-1].d===x.d) n++;   // same day: side by side
+      return h('span',{class:'l4-dot'+(x.paid?' paid':x.d<T?' late':''),style:`left:calc(${pos(x.d)}% + ${n*9}px)`,title:`${x.b.name}, ${fmtDate(x.d)}`}); }),
+    h('span',{class:'l4-today',style:`left:${pos(T)}%`},h('small',{text:'Today'})));
+  const ticks=[1,8,15,22,last].filter((d,i,l)=>l.indexOf(d)===i&&(d===last||last-d>=3));
+  return h('div',{class:'card l4-month','aria-label':`${MONTHS[t.m-1]}: ${paid.length} of ${dots.length} bills paid. Paid ${money(sum(paid))}, still to pay ${money(sum(left))}.`},
+    h('div',{class:'l4-month-head'},h('b',{text:MONTHS[t.m-1]}),h('span',{text:dots.length?`${paid.length} of ${dots.length} paid`:'Nothing due this month'})),
+    track,
+    h('div',{class:'l4-ticks','aria-hidden':'true'},ticks.map(d=>h('span',{style:`left:${pos(ymd(t.y,t.m,d))}%`,text:String(d)}))),
+    h('div',{class:'l4-totals'},h('div',{class:'l4-tot paid'},h('span',{text:'Paid'}),h('b',{text:money(sum(paid))})),
+      h('div',{class:'l4-tot left'},h('span',{text:'Still to pay'}),h('b',{text:money(sum(left))}))));
+}
+/** A "Next up" bill: date and how soon, the amount, and who pays (their dot, or Split). */
+function nextBillRow(b){
+  const T=today(), days=dn(b.due)-dn(T);
+  const when=fmtDate(b.due)+(days===0?' · today':days===1?' · tomorrow':days<=7?` · in ${days} days`:'');
+  const who=SOLO()?null:b.who&&b.who!=='both'&&S.profiles[b.who]?h('span',{class:'l4-payer',role:'img','aria-label':firstName(b.who)+' pays'},pDot(b.who,20)):h('span',{class:'l4-split',text:'Split'});
+  const meta=[h('span',{class:days<=3?'soon':'',text:when})]; if(b.autopay) meta.push(h('span',{class:'pill'},'Autopay'));
+  const canPay=S.canWrite&&days<=14;
+  return h('div',{class:'row'},
+    h('span',{class:'lead bill'},icon('bill')),
+    h('button',{class:'row-main',onclick:()=>openBill(b)},h('span',{class:'row-title',text:b.name}),h('span',{class:'row-meta'},meta)),
+    h('span',{class:'l4-amt'},h('span',{class:'amount',text:money(b.amount)}),who),
+    canPay?h('button',{class:'btn small',onclick:e=>payTap(e.currentTarget,b),'aria-label':`Mark ${b.name} paid`},'Pay'):null);
+}
 
 /* SUBSCRIPTIONS: bills marked sub:true, with a monthly total. A free trial keeps trialEnd (cancel before); the alert comes 2 days before.
    Quick pick fills in common services; usual prices are a starting point and each person checks their own. */
@@ -3622,8 +3782,6 @@ function openNfcTag(x,L){
 const QTY_RE=/^\s*(\d+(\.\d+)?|a|an|one|two|three|four|five|six|a few|some)\s*(x|lbs?|pounds?|oz|ounces?|gallons?|gal|dozen|packs?|bags?|boxes?|cans?|bottles?|jars?|bunch(es)?|heads?|loaf|loaves|cartons?)?\s+(of\s+)?/i;
 const gkey=n=>String(n||'').toLowerCase().replace(QTY_RE,'').replace(/[^a-z0-9 &'-]/g,'').replace(/\s+/g,' ').trim().slice(0,60);
 const gname=n=>{ const x=String(n||'').replace(QTY_RE,'').trim(); return x.charAt(0).toUpperCase()+x.slice(1); };
-const sectionOf=t=>t.section||(window.grocerySection?window.grocerySection(t.title):'other');
-const sectionLabel=k=>((window.SECTIONS||[]).find(x=>x[0]===k)||[k,'Other'])[1];
 async function bumpGroceryStats(names){
   if(!db||!S.canWrite) return;
   const items=(S.gstats&&S.gstats.items)||{}, patch={};
@@ -3906,12 +4064,12 @@ function openForm({title,fields,values={},onSave,onDelete,extra,onChange,saveLab
 }
 
 function openTask(t,preset={}){
-  const isNew=!t; const v=t?{...t}:{list:S.tab==='lists'?S.listTab:'todo',who:'both',repeat:'none',due:'',...preset};
+  const isNew=!t; const v=t?{...t}:{list:S.tab==='lists'?S.listTab:'todo',who:'both',repeat:'none',due:'',...preset}; if(v.section) v.section=foldAisle(v.section);
   openForm({title:isNew?(v.list==='grocery'?'Add groceries':'New task'):(t.list==='grocery'?'Grocery item':'Edit task'),values:v,
     fields:[
       {key:'title',label:'What',required:true,placeholder:v.list==='grocery'?'Oat milk':'Change the furnace filter'},
       {key:'list',type:'select',label:'List',options:[['todo','To-do'],['grocery','Groceries']]},
-      {key:'section',type:'select',label:'Store section',options:[['','Automatic'],...(window.SECTIONS||[])],showIf:x=>x.list==='grocery'},
+      {key:'section',type:'select',label:'Aisle',options:[['',t&&t.list==='grocery'?'Automatic: '+aisleLabel(aisleOf({title:t.title})):'Automatic'],...AISLES],showIf:x=>x.list==='grocery'},
       {key:'due',type:'date',label:'Due',quick:true,showIf:x=>x.list==='todo'},
       {key:'repeat',type:'select',label:'Repeats',options:REPEAT_OPTS,showIf:x=>x.list==='todo'},
       {key:'who',type:'who',label:'Who',showIf:x=>x.list==='todo'},
@@ -3923,7 +4081,7 @@ function openTask(t,preset={}){
       const data={title:x.title.slice(0,200),list:x.list,who:x.who||'both',notes:(x.notes||'').slice(0,2000)};
       if(x.list==='todo'){ data.repeat=x.repeat||'none'; data.due=x.due||''; if(data.repeat!=='none'&&!data.due) data.due=today();
         if(isNew||data.due!==t.due||data.repeat!==t.repeat) data.anchor=data.due; if(data.repeat!=='none') data.done=false; }
-      else { data.repeat='none'; data.due=''; data.section=x.section||''; }
+      else { data.repeat='none'; data.due=''; data.section=x.section?foldAisle(x.section):''; if(data.section&&(isNew||data.section!==t.section)) rememberAisle(data.title,data.section); }
       if(isNew){ await col('tasks').add({...data,done:false,createdBy:S.me,createdAt:nowIso()}); toast('Added'); if(x.list==='grocery') bumpGroceryStats([data.title]); }
       else await ref('tasks',t.id).update(data);
     },
