@@ -41,6 +41,10 @@ put('tasks/d4', { title: 'Schedule an oil change', list: 'todo', due: day(3), an
 put('tasks/d5', { title: 'Return library books', list: 'todo', due: day(1), anchor: day(1), repeat: 'none', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(30) });
 put('tasks/d6', { title: 'Water the plants', list: 'todo', due: day(2), anchor: day(2), repeat: 'weekly', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(400) });
 put('tasks/d7', { title: 'Book flights for the holidays', list: 'todo', due: '', repeat: 'none', who: 'both', done: false, createdBy: ME, createdAt: ago(50) });
+// a routine: a short checklist that repeats every evening (Dec 18)
+put('routines/r1', { name: 'Evening reset', time: '21:30', who: 'both', steps: [{ id: 's1', title: 'Dishes in the dishwasher' }, { id: 's2', title: "Trash out if it's full" }, { id: 's3', title: 'Last walk for Biscuit' }, { id: 's4', title: 'Couch pillows, blanket folded' }, { id: 's5', title: 'Lock the door' }],
+  lightRoutine: 'rt_1', lightName: 'Nightlights', createdBy: ME, createdAt: ago(100) });
+put('routineruns/r1_' + day(0), { routine: 'r1', date: day(0), done: { s1: { by: PARTNER, at: ago(0.4) }, s2: { by: ME, at: ago(0.3) } }, startedAt: ago(0.4) });
 put('trades/t1', { task: 'd6', title: 'Water the plants', due: day(2), from: PARTNER, to: ME, note: "I'm working late", at: ago(0.3), state: 'asked' });   // who's home and chore trade (Dec 11)
 put('presence/p1', { by: PARTNER, state: 'heading', eta: 25, at: ago(0.15) });
 // groceries
