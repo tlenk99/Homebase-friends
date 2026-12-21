@@ -51,16 +51,20 @@ put('presence/p1', { by: PARTNER, state: 'heading', eta: 25, at: ago(0.15) });
 const groc = [['Milk', 'dairy'], ['Eggs', 'dairy'], ['Coffee', ''], ['Bananas', 'produce'], ['Spinach', 'produce'], ['Dog treats', ''], ['Pasta', ''], ['Tortillas', '']];
 groc.forEach(([title], i) => put('tasks/g' + i, { title, list: 'grocery', who: 'both', done: i === 7, doneAt: i === 7 ? ago(2) : null, repeat: 'none', due: '', createdBy: i % 2 ? PARTNER : ME, createdAt: ago(10 + i) }));
 put('grocerystats/all', { items: Object.fromEntries([['coffee', 'Coffee', 9], ['milk', 'Milk', 8], ['eggs', 'Eggs', 7], ['bananas', 'Bananas', 6], ['bread', 'Bread', 5], ['dog food', 'Dog food', 4], ['avocados', 'Avocados', 4], ['yogurt', 'Yogurt', 3]]
-  .map(([k, name, n]) => [k, { name, n, last: ago(24 * n) }])) });
+  .map(([k, name, n]) => [k, { name, n, last: ago(24 * n), gap: ({ bread: 5, 'dog food': 4, yogurt: 3 })[k] || 14 }])) });
 // dinners this week, Monday to Sunday (Dec 18): who cooks and what to buy
 { const mon = k => day(-((T.getDay() + 6) % 7) + k);
   [[0, 'Tacos', ME, ['Tortillas', 'Ground beef', 'Salsa', 'Avocados', 'Limes'], []], [1, 'Leftovers', '', [], []],
    [2, 'Salmon and rice', PARTNER, ['Salmon', 'Rice', 'Broccoli', 'Lemons'], ['rice']], [3, 'Pasta night', ME, ['Pasta', 'Pasta sauce', 'Parmesan', 'Garlic bread'], []],
    [4, 'Homemade pizza', PARTNER, ['Pizza dough', 'Mozzarella', 'Tomatoes', 'Basil'], []], [5, 'Soup and bread', ME, ['Carrots', 'Celery', 'Chicken broth', 'Bread'], []]]
     .forEach(([k, name, cook, items, have]) => put('meals/' + mon(k), { date: mon(k), name, cook, items, have, createdBy: ME, createdAt: ago(60) })); }
+// dinners from the weeks before, so Pick together has something to offer
+[['Homemade pizza', PARTNER, 4], ['Tacos', ME, 7], ['Chicken curry', ME, 4], ['Burgers', PARTNER, 3], ['Pasta night', ME, 6], ['Stir fry', PARTNER, 5], ['Big salad', ME, 2], ['Sheet pan chicken', PARTNER, 3]]
+  .forEach(([name, cook, n], i) => { for (let k = 0; k < n; k++) { const d = day(-(9 + i + k * 9)); put('meals/' + d, { date: d, name, cook, items: ['Onions', 'Garlic', 'Olive oil'].slice(0, 2 + i % 2), have: [], createdBy: ME, createdAt: ago(300) }); } });
 // bills
+const monthsAgo = (d, k) => { const [y, m, x] = d.split('-').map(Number), t = y * 12 + m - 1 - k; return Math.floor(t / 12) + '-' + pad(t % 12 + 1) + '-' + pad(Math.min(x, 28)); };
 put('bills/b1', { name: 'Rent', amount: 1450, due: day(9), anchor: day(9), repeat: 'monthly', autopay: false, who: 'both', history: [{ due: day(-21), paidOn: day(-22), by: ME, amount: 1450 }] });
-put('bills/b2', { name: 'Electric', amount: 112.4, due: day(5), anchor: day(5), repeat: 'monthly', autopay: false, who: PARTNER, history: [] });
+put('bills/b2', { name: 'Electric', amount: 112.4, due: day(5), anchor: day(5), repeat: 'monthly', autopay: false, who: PARTNER, history: [98.1, 86.4, 104.2, 137.5, 149.3, 142.6, 118.9, 92.3, 79.5, 83.8, 88.6].map((amount, k) => ({ due: monthsAgo(day(5), k + 1), paidOn: monthsAgo(day(5), k + 1), by: PARTNER, amount })) });
 put('bills/b3', { name: 'Car payment', amount: 285, due: day(-1), anchor: day(-1), repeat: 'monthly', autopay: false, who: PARTNER, history: [] });
 put('bills/b4', { name: 'Internet', amount: 70, due: day(12), anchor: day(12), repeat: 'monthly', autopay: true, who: ME, history: [{ due: day(-18), paidOn: day(-18), by: 'autopay', amount: 70 }] });
 put('bills/b5', { name: 'Netflix', amount: 19.99, due: day(8), anchor: day(8), repeat: 'monthly', autopay: true, who: ME, sub: true, history: [] });
