@@ -35,11 +35,11 @@ const put = (path, data) => docs.set(path, { coll: path.slice(0, path.lastIndexO
 
 // to-dos and chores
 put('tasks/d1', { title: 'Take out the trash', list: 'todo', due: day(0), anchor: day(0), repeat: 'weekly', who: ME, done: false, createdBy: PARTNER, createdAt: ago(200) });
-put('tasks/d2', { title: 'Clean the bathroom', list: 'todo', due: day(-1), anchor: day(-1), repeat: 'weekly', who: 'both', done: false, createdBy: ME, createdAt: ago(300) });
+put('tasks/d2', { title: 'Clean the bathroom', list: 'todo', due: day(-1), anchor: day(-1), repeat: 'weekly', who: 'both', done: false, lastDoneAt: ago(24 * 8), lastDoneBy: PARTNER, createdBy: ME, createdAt: ago(300) });
 put('tasks/d3', { title: 'Make the bed', list: 'todo', due: day(0), anchor: day(0), repeat: 'daily', who: 'both', done: false, createdBy: ME, createdAt: ago(300) });
 put('tasks/d4', { title: 'Schedule an oil change', list: 'todo', due: day(3), anchor: day(3), repeat: 'none', who: ME, done: false, createdBy: PARTNER, createdAt: ago(20) });
 put('tasks/d5', { title: 'Return library books', list: 'todo', due: day(1), anchor: day(1), repeat: 'none', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(30) });
-put('tasks/d6', { title: 'Water the plants', list: 'todo', due: day(2), anchor: day(2), repeat: 'weekly', who: PARTNER, done: false, createdBy: PARTNER, createdAt: ago(400) });
+put('tasks/d6', { title: 'Water the plants', list: 'todo', due: day(2), anchor: day(2), repeat: 'weekly', who: PARTNER, done: false, lastDoneAt: ago(24 * 5), lastDoneBy: PARTNER, createdBy: PARTNER, createdAt: ago(400) });
 put('tasks/d7', { title: 'Book flights for the holidays', list: 'todo', due: '', repeat: 'none', who: 'both', done: false, createdBy: ME, createdAt: ago(50) });
 // a routine: a short checklist that repeats every evening (Dec 18)
 put('routines/r1', { name: 'Evening reset', time: '21:30', who: 'both', steps: [{ id: 's1', title: 'Dishes in the dishwasher' }, { id: 's2', title: "Trash out if it's full" }, { id: 's3', title: 'Last walk for Biscuit' }, { id: 's4', title: 'Couch pillows, blanket folded' }, { id: 's5', title: 'Lock the door' }],
@@ -87,9 +87,15 @@ put('notes/n2', { text: 'Thank you for making dinner last night. It was so good!
 put('notes/n3', { text: 'Plumber is coming Thursday between 1 and 3.', by: PARTNER, at: ago(50), likes: { [ME]: ago(49) } });
 // the dog's day: Jordan walked and fed Biscuit this morning
 put('mallie/' + day(0), { date: day(0), am: { walk: { by: PARTNER, at: todayAt(7, 5), pee: true, poop: true }, fed: { by: ME, at: todayAt(7, 20) } } });
+const dayAt = (k, H, M) => { const x = new Date(T); x.setDate(x.getDate() - k); x.setHours(H, M, 0, 0); return x.toISOString(); };
 for (let k = 1; k < 7; k++) put('mallie/' + day(-k), { date: day(-k),
-  am: { walk: { by: k % 2 ? ME : PARTNER, at: ago(24 * k + 3), pee: true, poop: k % 3 !== 0 }, fed: { by: ME, at: ago(24 * k + 2) } },
-  pm: { walk: { by: k % 2 ? PARTNER : ME, at: ago(24 * k - 9), pee: true, poop: true }, fed: { by: PARTNER, at: ago(24 * k - 10) } } });
+  am: { walk: { by: k % 2 ? ME : PARTNER, at: dayAt(k, 7, (k * 17) % 60), pee: true, poop: k % 3 !== 0 }, fed: { by: ME, at: dayAt(k, 9, (k * 7) % 40) } },
+  pm: { walk: { by: k % 2 ? PARTNER : ME, at: dayAt(k, 20 + k % 2, (k * 23) % 60), pee: true, poop: k !== 4 }, fed: { by: PARTNER, at: dayAt(k, 18, (k * 11) % 50) } } });
+put('petcare/w1', { kind: 'weight', pet: 'mallie', lb: 61, date: day(-95), by: ME, at: ago(2280) }); put('petcare/w2', { kind: 'weight', pet: 'mallie', lb: 62, date: day(-6), by: PARTNER, at: ago(144) });
+put('tasks/pm1', { title: 'Flea and tick pill', list: 'todo', pet: 'mallie', due: day(11), anchor: day(11), repeat: 'monthly', who: 'both', done: false, lastDoneAt: dayAt(19, 8, 0), lastDoneBy: ME, createdBy: ME, createdAt: ago(900) });
+// chores by room: when each was last done and when it's next due
+[['Wash the towels', 'weekly', 5, 2, PARTNER], ['Scrub the shower', 'biweekly', 4, 10, ME], ['Replace toothbrushes', 'quarterly', 11, 80, 'both'], ['Wipe the counters', 'daily', 0, 1, 'both'], ['Clean the fridge', 'monthly', 6, 24, PARTNER], ['Vacuum the living room', 'weekly', 4, 3, ME], ['Change the sheets', 'biweekly', 2, 12, 'both'], ['Change the AC filter', 'quarterly', 30, 61, ME]]
+  .forEach(([title, repeat, k, n, who], i) => put('tasks/c' + i, { title, list: 'todo', due: day(n), anchor: day(n), repeat, who, turns: i < 2, done: false, lastDoneAt: dayAt(k, 9, 0), lastDoneBy: i % 2 ? ME : PARTNER, createdBy: ME, createdAt: ago(900) }));
 // date ideas, check-ins, private list, teamwork this week
 put('ideas/i1', { title: 'Picnic in the park', cost: '$', notes: 'Bring the big blanket', done: false, createdBy: PARTNER, createdAt: ago(80) });
 put('ideas/i2', { title: 'Try the new taco place', cost: '$$', notes: '', done: false, createdBy: ME, createdAt: ago(40) });
