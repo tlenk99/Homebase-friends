@@ -167,7 +167,7 @@ test('bills: the 31st, Feb 29, weeks, and month totals', () => {
 });
 const busy = more => sched(CP.makePattern('week', MON), { kids: [], events: [], work: [], plans: [], bills: [], ...more });
 test('a day: overlaps are spelled out', () => {
-  const st = busy({ work: [{ id: 'w', title: 'Work', date: MON, start: '09:45', end: '18:00' }], events: [{ id: 'e', kid: 'leo', title: 'Practice', date: MON, time: '17:15' }] });
+  const st = busy({ work: [{ id: 'w', title: 'Work', date: MON, start: '09:45', end: '18:00' }], events: [{ id: 'e', kid: 'leo', title: 'Practice', date: MON, time: '17:15' }], nights: { '2027-01-03': { side: 'b' } } });
   const d = CP.agenda(st, MON); eq(d.items.map(x => [x.type, x.clash]), [['work', true], ['handoff', false], ['event', true]]);
   eq(d.overlaps.map(x => x.text), ['You work until 6 and Practice is at 5:15']);
   st.events[0].driver = 'b'; is(CP.agenda(st, MON).overlaps.length, 0);
@@ -450,4 +450,11 @@ test('demo: every row passes its own check and the day looks alive, whatever tod
     eq(CP.agenda(st, CP.addDays(today, 1)).overlaps.map(o => o.text), ['You work until 6 and Soccer practice is at 5:15']); assert.ok(CP.balance(st.costs, st.settles).cents > 0); assert.ok(CP.freeEvenings(st, today).length);
     is(CP.balance(st.costs.filter(c => c.settled), st.settles).cents, 0); s.stop();
   }
+});
+
+test('the day the first schedule starts has no made-up hand-off', () => {
+  const st = sched(CP.makePattern('2255', '2026-12-22', 'a'));
+  is(CP.handoffOn(st, '2026-12-22'), null); is(CP.sideAt(st, '2026-12-22', '07:00'), 'a'); is(CP.handoffOn(st, '2026-12-24').to, 'b');
+  const set = { ...st, nights: { '2026-12-21': { side: 'b', why: 'set' } } };
+  is(CP.handoffOn(set, '2026-12-22').from, 'b');                 // a night someone did put in counts
 });

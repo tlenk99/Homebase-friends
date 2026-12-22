@@ -139,7 +139,9 @@ function handoffInfo(st, date) {
 }
 /** The hand-off on a date, or null: { date, time, place, from, to }. It happens on the day the new side's first night starts. */
 function handoffOn(st, date) {
-  const from = sideOn(st, addDays(date, -1)), to = sideOn(st, date);
+  const before = nightOn(st, addDays(date, -1)), from = before.side, to = sideOn(st, date), p = patternOn(st.settings, date);
+  // The day the first schedule ever starts: nobody said where the kids slept the night before, so don't make up a hand-off.
+  if (before.why === 'pattern' && p && p.start === date && patternOn(st.settings, before.date) === p) return null;
   return from && to && from !== to ? { date, ...handoffInfo(st, date), from, to } : null;
 }
 /** The night that counts at a clock time: until the hand-off, the kids are still where they slept. */
