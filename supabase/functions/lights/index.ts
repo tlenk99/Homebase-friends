@@ -751,8 +751,9 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const { data: u } = await admin.auth.getUser(jwt);
     if (!u || !u.user) return reply({ error: "Sign in again." }, 401);
-    const { data: mem } = await admin.from("members").select("household").eq("user_id", u.user.id).maybeSingle();
+    const { data: mem } = await admin.from("members").select("household,role").eq("user_id", u.user.id).maybeSingle();
     if (!mem) return reply({ error: "You're not in a home." }, 403);
+    if (mem.role === "kid") return reply({ error: "Only a parent can change the lights." }, 403);   // co-parenting homes only
     const hh = mem.household as string;
     const a = String(b.action || "list");
 

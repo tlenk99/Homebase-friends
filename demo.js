@@ -4,6 +4,10 @@
 (() => {
 'use strict';
 const ME = 'demo-alex', PARTNER = 'demo-jordan', HH = 'demo-home';
+/* ?demo=coparent shows a co-parenting home instead (its made-up data is in coparent-demo.js); &as=jordan or &as=leo looks at it as them. */
+const Q = new URLSearchParams(location.search), CO = Q.get('demo') === 'coparent';
+const VIEW = CO && { jordan: PARTNER, leo: 'demo-leo' }[Q.get('as')] || ME;
+if (CO) document.write('<script src="coparent-demo.js"><\/script>');
 const T = new Date();
 const pad = n => String(n).padStart(2, '0');
 const day = k => { const x = new Date(T); x.setDate(x.getDate() + k); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
@@ -112,7 +116,7 @@ put(`data/users/${ME}/p2`, { kind: 'mentioned', text: 'Mentioned wanting to see 
   .forEach(([kind, title, by, h], i) => put('activity/a' + i, { by, kind, title, at: ago(h), week: thisWeek }));
 put('members/' + ME, { joinedAt: ago(2000) }); put('members/' + PARTNER, { joinedAt: ago(2000) });
 put('uiprefs/' + ME, { today: { order: [], hidden: [] } });
-setTimeout(() => {   // photos need the page's canvas, so paint them once it exists
+if (!CO) setTimeout(() => {   // photos need the page's canvas, so paint them once it exists
   [['Beach day', day(-12), '#4FB3D9', '#F6D38B', '🏖️', 'Summer trip'], ['Biscuit\'s first snow', day(-40), '#AFC6E9', '#F4F7FB', '🐕', ''],
    ['Our first apartment', day(-365), '#E8A87C', '#C38D9E', '🏡', ''], ['Concert night', day(-70), '#41295A', '#2F0743', '🎶', ''],
    ['Sunset hike', day(-5), '#FF7E5F', '#FEB47B', '⛰️', 'Summer trip']].forEach(([caption, date, a, b, e, album], i) => {
@@ -188,10 +192,66 @@ const HOME = { id: HH, name: 'The Demo House', features: [], has_pet: true, pet_
 const MEMBERS = [{ user_id: ME, household: HH, name: 'Alex', color: '#0E7469' }, { user_id: PARTNER, household: HH, name: 'Jordan', color: '#C93D62' }];
 const merge = (a, b) => { if (!a || typeof a !== 'object' || !b || typeof b !== 'object') return b; const r = { ...a };
   for (const [k, v] of Object.entries(b)) r[k] = v && typeof v === 'object' && !Array.isArray(v) && r[k] && typeof r[k] === 'object' ? merge(r[k], v) : v; return r; };
-const session = { user: { id: ME, email: 'alex@demo.homebase', user_metadata: { name: 'Alex' } }, access_token: 'demo' };
+const session = { user: VIEW === ME ? { id: ME, email: 'alex@demo.homebase', user_metadata: { name: 'Alex' } } : { id: VIEW, email: VIEW.slice(5) + '@demo.homebase', user_metadata: {} }, access_token: 'demo' };
+/* ---------- the co-parenting home: its data, and the same rules the database keeps (supabase/coparent.sql) ---------- */
+const KID_READS = ['cp_settings', 'cp_kids', 'cp_nights', 'cp_holidays', 'cp_events', 'cp_handoff'];
+const viewer = () => MEMBERS.find(m => m.user_id === VIEW) || {};
+const bothIn = () => MEMBERS.filter(m => m.role !== 'kid').length > 1;
+const mayRead = p => !CO || (p.startsWith('data/users/') ? p.startsWith(`data/users/${VIEW}/`) : viewer().role !== 'kid' || KID_READS.includes(p.split('/')[0]));
+function startCo() {
+  const d = window.HB_COPARENT_DEMO();
+  docs.clear(); Object.assign(HOME, { has_pet: false, pets: [], place: '', lat: null, lon: null }, d.home);
+  MEMBERS.splice(0, MEMBERS.length, ...d.members.map(m => ({ ...m, household: HOME.id })));
+  if (!MEMBERS.some(m => m.role === 'kid')) MEMBERS.push({ user_id: 'demo-leo', household: HOME.id, name: 'Leo', color: '#3F5BD0', role: 'kid', side: null, kid_id: 'leo' });
+  d.docs.forEach(([p, x]) => put(p, x));
+}
+/** What would be saved for this write, or a refusal. data is null for a delete. */
+function coWrite(path, data) {
+  const no = (message, code = '42501') => { throw { code, message }; };
+  const [top, id] = path.split('/'), old = (docs.get(path) || {}).data, kid = viewer().role === 'kid', by = VIEW, at = new Date().toISOString();
+  if (top === 'data') { if (!path.startsWith(`data/users/${VIEW}/`)) no('That belongs to someone else.'); return data; }
+  if (top === 'cp_reads' ? id !== VIEW || kid : kid && !['cp_events', 'cp_handoff'].includes(top)) no('Only a parent can change this.');
+  if (top === 'cp_events') {
+    const mine = x => !x || x.kid === viewer().kid_id;
+    if (kid && old && !(mine(old) && mine(data))) no('You can only change your own events.');
+    return data && { ...data, by: old ? old.by : by, at: old ? old.at : at };
+  }
+  if (top === 'cp_messages' || top === 'cp_settles') { if (old || !data) no(top === 'cp_messages' ? 'Messages can\'t be changed or deleted.' : 'Payments can\'t be changed or deleted.'); return { ...data, by, at }; }
+  if (top === 'cp_nights') { if (bothIn()) no('Ask the other parent first: they need to say yes.'); return data && { ...data, by }; }
+  if (top === 'cp_settings' && (!data || JSON.stringify(data.pattern) !== JSON.stringify((old || {}).pattern) && bothIn())) no('Ask the other parent first: they need to say yes.');
+  if (top === 'cp_swaps') {
+    if (!data) no('A request can be cancelled, not deleted.');
+    if (!old) return { ...data, by, at, status: 'asked' };
+    if (old.by !== VIEW || data.status !== 'cancelled') no('Only the other parent can answer, and only the one who asked can cancel.');
+    if (old.status !== 'asked') no('This request was already answered.', 'P0001');
+    return { ...old, status: 'cancelled' };
+  }
+  if (top === 'cp_costs' && data) return { ...data, by: old ? old.by : by, at: old ? old.at : at };
+  return data;
+}
+function coAnswer(id, yes) {
+  const row = docs.get('cp_swaps/' + id), s = row && row.data;
+  if (viewer().role === 'kid') throw { code: '42501', message: 'Only a parent can answer.' };
+  if (!s) throw { code: 'P0002', message: 'That request is gone.' };
+  if (s.by === VIEW) throw { code: '42501', message: 'The other parent has to answer this one.' };
+  if (s.status !== 'asked') throw { code: 'P0001', message: 'This request was already answered.' };
+  if (yes && s.kind === 'pattern') put('cp_settings/main', { ...(docs.get('cp_settings/main') || {}).data, pattern: s.pattern });
+  else if (yes) for (const [d, side] of Object.entries(s.nights)) put('cp_nights/' + d, { side, why: 'swap', by: s.by });
+  put('cp_swaps/' + id, { ...s, status: yes ? 'yes' : 'no', answeredBy: VIEW, answeredAt: new Date().toISOString() });
+  return yes ? 'yes' : 'no';
+}
+const coParent = () => { if (viewer().role !== 'parent') throw { code: '42501', message: 'Only a parent can do this.' }; };
+const CO_RPC = {
+  cp_answer: a => coAnswer(a.p_id, a.p_yes),
+  make_kid_code: a => { coParent(); if (!docs.has('cp_kids/' + a.p_kid_id)) throw { code: 'P0001', message: 'That kid isn\'t in this home.' };
+    const c = Array.from({ length: 8 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)]).join(''); return c.slice(0, 4) + '-' + c.slice(4); },
+  remove_kid_signin: a => { coParent(); const i = MEMBERS.findIndex(m => m.role === 'kid' && m.kid_id === a.p_kid_id); if (i >= 0) MEMBERS.splice(i, 1); return i >= 0; },
+  kid_signins: () => { coParent(); return MEMBERS.filter(m => m.role === 'kid').map(m => ({ kid_id: m.kid_id, since: ago(200) })); },
+};
 const blobs = new Map();
 
 window.supabase = { createClient: () => {
+  if (CO) startCo();
   const from = table => {
     const st = { f: [] };
     const api = {
@@ -204,6 +264,7 @@ window.supabase = { createClient: () => {
     function run() {
       if (st.noop) return { data: null, error: null };
       if (table === 'households') {
+        if (st.upd && CO && viewer().role === 'kid') return { data: null, error: { code: '42501', message: 'Only a parent can change this.' } };
         if (st.upd) { const bad = st.upd.solo === true; if (!bad) Object.assign(HOME, st.upd);
           return bad ? { data: null, error: { message: 'Only a home with one person can be set to "Just me".' } } : { data: null, error: null }; }
         return { data: { ...HOME }, error: null };
@@ -212,12 +273,12 @@ window.supabase = { createClient: () => {
         if (st.upd) { const m = MEMBERS.find(x => st.f.every(([k, v]) => x[k] === v));
           if (m && st.upd.color && MEMBERS.some(x => x !== m && x.color.toLowerCase() === String(st.upd.color).toLowerCase())) return { data: null, error: { message: 'duplicate key value violates unique constraint' } };
           if (m) Object.assign(m, st.upd); return { data: null, error: null }; }
-        const r = MEMBERS.filter(x => st.f.every(([k, v]) => x[k] === v)).map(x => ({ ...x }));
+        const r = MEMBERS.filter(x => st.f.every(([k, v]) => x[k] === v)).map(x => CO ? { ...x, households: { mode: 'coparent' } } : { ...x });
         return st.one ? { data: r[0] || null, error: null } : { data: r, error: null };
       }
       if (table === 'docs') {
         const c = (st.f.find(f => f[0] === 'coll') || [])[1];
-        const rows = [...docs].filter(([p, x]) => (st.inPaths ? st.inPaths.includes(p) : x.coll === c) && (!st.gte || x.ts >= st.gte));
+        const rows = [...docs].filter(([p, x]) => (st.inPaths ? st.inPaths.includes(p) : x.coll === c) && (!st.gte || x.ts >= st.gte) && mayRead(p));
         return { data: rows.map(([path, x]) => st.cols === 'path' ? { path } : { path, data: x.data, updated_at: x.ts }), error: null };
       }
       return { data: st.one ? null : [], error: null };
@@ -232,9 +293,10 @@ window.supabase = { createClient: () => {
     make_reset_code: () => '000 000',
     host_homes: () => [], host_settings: () => true,
     leave_home: () => { location.href = './'; return null; },
-    doc_set: a => { put(a.p_path, a.p_data); return null; },
-    doc_update: a => { const x = docs.get(a.p_path); if (!x) throw { code: 'P0002', message: 'missing' }; x.data = merge(x.data, a.p_patch); x.ts = stamp(); return null; },
-    doc_delete: a => { docs.delete(a.p_path); return null; },
+    doc_set: a => { put(a.p_path, CO ? coWrite(a.p_path, a.p_data) : a.p_data); return null; },
+    doc_update: a => { const x = docs.get(a.p_path); if (!x) throw { code: 'P0002', message: 'missing' }; const d = merge(x.data, a.p_patch); x.data = CO ? coWrite(a.p_path, d) : d; x.ts = stamp(); return null; },
+    doc_delete: a => { if (CO) coWrite(a.p_path, null); docs.delete(a.p_path); return null; },
+    ...(CO ? CO_RPC : {}),
     // Feedback from the demo is real: it goes to the person who runs this Homebase.
     send_feedback: async a => {
       const C = window.HOMEBASE_CONFIG || {};
@@ -251,7 +313,7 @@ window.supabase = { createClient: () => {
       onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
       signOut: async () => { location.href = './'; return { error: null }; },
       signInWithPassword: async () => ({ data: { session }, error: null }), signUp: async () => ({ data: { session }, error: null }),
-      updateUser: async () => ({ data: {}, error: null }),
+      verifyOtp: async () => ({ data: { session }, error: null }), updateUser: async () => ({ data: {}, error: null }),
     },
     from,
     rpc: async (fn, a) => { try { const f = rpcs[fn]; return { data: f ? await f(a || {}) : null, error: null }; } catch (e) { return { data: null, error: e }; } },
@@ -272,9 +334,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const bar = document.createElement('div');
   bar.className = 'demo-bar'; bar.setAttribute('role', 'note');
   bar.innerHTML = '<span><b>Demo.</b> Made-up home. Try anything; nothing is saved.</span><a href="./">Start your own</a>';
+  if (CO) bar.firstChild.innerHTML = '<b>Demo.</b> See it as ' + [[ME, 'Alex', ''], [PARTNER, 'Jordan', '&as=jordan'], ['demo-leo', 'Leo', '&as=leo']]
+    .map(([id, n, q]) => id === VIEW ? `<b>${n}</b>` : `<a href="?demo=coparent${q}">${n}</a>`).join(', ') + '.';
   const css = document.createElement('style');
   css.textContent = '.demo-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px;padding-top:calc(8px + env(safe-area-inset-top,0px));background:var(--accent);color:var(--accent-ink,#fff);font-size:13px;line-height:1.3}.demo-bar a{color:inherit;font-weight:700;white-space:nowrap;text-decoration:underline}';
   document.head.append(css); document.body.prepend(bar);
 });
-window.HB_DEMO_INFO = { me: ME, partner: PARTNER };
+window.HB_DEMO_INFO = { me: VIEW, partner: PARTNER, mode: CO ? 'coparent' : 'home' };
 })();

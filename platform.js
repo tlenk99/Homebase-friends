@@ -16,6 +16,35 @@ const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
 
 let session = null, member = null, household = null;
 
+/* ---------- which app opens ----------
+   A home has a mode: 'home' (the normal app) or 'coparent' (docs/COPARENT.md). index.html hands its whole app to
+   homebase.boot(), which runs it only for a normal home. A co-parent home loads coparent-core.js, coparent.css and
+   coparent.js instead, and the normal app never starts. */
+const MEMBER_KEY = NS + 'member', KID_KEY = NS + 'kid', CP_HOME_KEY = NS + 'cp-home', CP_NEW_KEY = NS + 'cp-new';
+const readJson = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const ls = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+  set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { /* fine */ } } };
+const isCo = m => !!m && m.mode === 'coparent' && !OWN;
+// What this phone already knows, so the right app opens at once: '' means nobody has signed in here yet.
+let appMode = (() => { if (DEMO) return (window.HB_DEMO_INFO || {}).mode || 'home'; const m = readJson(MEMBER_KEY); return !m ? '' : isCo(m) ? 'coparent' : 'home'; })();
+let normalApp = null, normalOn = false;
+function runNormal() { if (normalOn || !normalApp) return; normalOn = true; document.documentElement.classList.remove('hb-wait'); normalApp(); }
+function boot(app) {
+  normalApp = app;
+  if (appMode === 'home') { runNormal(); return; }
+  // Not known yet, or a co-parent home: keep the normal app's empty frame off the screen.
+  document.documentElement.classList.add('hb-wait');
+  const theme = ls.get(NS + 'theme');   // the sign-in screen keeps the color picked on this phone
+  if (theme && theme !== 'teal') document.documentElement.setAttribute('data-hb', theme);
+}
+/** The home is known now: open the right app. A phone that had the other one open starts over. */
+async function openApp(m) {
+  if (isCo(m)) {
+    if (normalOn) { location.reload(); await new Promise(() => {}); }
+    appMode = 'coparent';
+  } else { appMode = 'home'; runNormal(); }
+}
+
 /* ---------- small DOM helper for the sign-in screen ---------- */
 function el(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -69,6 +98,10 @@ function videoCard() {
 // What a new person said they're here to do: start a new home or join their partner's.
 const INTENT_KEY = NS + 'intent';
 const setIntent = v => { try { v ? localStorage.setItem(INTENT_KEY, v) : localStorage.removeItem(INTENT_KEY); } catch (e) { /* fine */ } };
+// Until config.js says coparentOpen, only someone who came by the ?coparent link is offered co-parenting at sign-up.
+const CO_KEY = NS + 'coparent-link';
+if (/[?&]coparent(&|=|$)/.test(location.search)) try { localStorage.setItem(CO_KEY, '1'); } catch (e) { /* fine */ }
+const coOpen = () => { if (CFG.coparentOpen || /[?&]coparent(&|=|$)/.test(location.search)) return true; try { return !!localStorage.getItem(CO_KEY); } catch (e) { return false; } };
 const getIntent = () => { try { return localStorage.getItem(INTENT_KEY) || ''; } catch (e) { return ''; } };
 // An invite link looks like …/Homebase/?join=K7Q4MX
 const urlJoin = (() => { try { const c = new URLSearchParams(location.search).get('join'); return c ? c.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) : ''; } catch (e) { return ''; } })();
@@ -82,7 +115,7 @@ const friendly = m => /invalid login/i.test(m) ? 'That email and password don\'t
 function showSignIn(message) {
   return new Promise(resolve => {
     // Someone who's been here before goes straight to sign in; a newcomer sees the welcome screen.
-    let mode = message || OWN ? 'in' : getIntent() ? 'up' : (() => { try { return localStorage.getItem(NS + 'been-here') ? 'in' : 'welcome'; } catch (e) { return 'welcome'; } })();
+    let mode = !OWN && ls.get(KID_KEY) && !getIntent() ? 'kid' : message || OWN ? 'in' : getIntent() ? 'up' : (() => { try { return localStorage.getItem(NS + 'been-here') ? 'in' : 'welcome'; } catch (e) { return 'welcome'; } })();
     const s = screen();
     const render = () => {
       if (mode === 'welcome') {
@@ -90,12 +123,14 @@ function showSignIn(message) {
           el('p', { class: 'auth-sub', text: 'One place for the two of you: calendar, lists, bills, notes, date nights and more.' }),
           videoCard(),
           el('button', { class: 'btn primary big', type: 'button', text: 'Start a new home', onclick: () => { setIntent('new'); mode = 'up'; render(); } }),
-          el('button', { class: 'btn big', type: 'button', text: 'Join my partner with a code', onclick: () => { setIntent('join'); mode = 'up'; render(); } }),
+          el('button', { class: 'btn big', type: 'button', text: 'Join with a code', onclick: () => { setIntent('join'); mode = 'up'; render(); } }),
           el('p', { class: 'auth-sub center' }, 'Already have an account? ', el('button', { class: 'linkbtn', type: 'button', text: 'Sign in', onclick: () => { mode = 'in'; render(); } })),
+          el('p', { class: 'auth-sub center' }, el('button', { class: 'linkbtn', type: 'button', text: 'I\'m a kid with a code', onclick: () => { mode = 'kid'; render(); } })),
           el('p', { class: 'hint center', text: 'Each home is private. Other homes can\'t see your stuff.' })));
         maybeShowInstall();
         return;
       }
+      if (mode === 'kid') { showKidCode(() => { ls.set(KID_KEY, ''); message = ''; mode = 'welcome'; render(); }, resolve, message); return; }
       if (mode === 'forgot') { showForgot(() => { mode = 'in'; render(); }, sess => resolve(sess)); return; }
       const name = el('input', { type: 'text', id: 'auth-name', autocomplete: 'given-name', placeholder: 'Your first name' });
       const email = el('input', { type: 'email', id: 'auth-email', autocomplete: 'email', inputmode: 'email', placeholder: 'you@example.com', required: true });
@@ -137,7 +172,7 @@ function showSignIn(message) {
         OWN ? null : el('button', { class: 'btn ghost', type: 'button', text: mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in',
           onclick: () => { if (mode === 'in') { mode = 'welcome'; } else { mode = 'in'; } message = ''; render(); } }));
       const sub = mode === 'in' ? 'Sign in to your home.' :
-        intent === 'join' ? 'Make your account. Next you\'ll enter the code your partner sent.' :
+        intent === 'join' ? 'Make your account. Next you\'ll enter the code you were sent.' :
         intent === 'new' ? 'Make your account. Next you\'ll set up your home.' : 'Make your account.';
       s.replaceChildren(el('div', { class: 'auth-card' }, brand(), el('p', { class: 'auth-sub', text: sub }), form));
     };
@@ -172,6 +207,41 @@ function maybeShowInstall() {
   document.body.append(wrap); if (!notSafari) document.body.append(arrow);
 }
 
+/* ---------- a kid's way in: an 8 character code from a parent, no email or password ---------- */
+function showKidCode(back, done, message) {
+  const s = screen();
+  const clean = v => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const code = el('input', { type: 'text', id: 'kid-code', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', placeholder: 'ABCD-2345', maxlength: 12 });
+  code.addEventListener('blur', () => { const c = clean(code.value); if (c.length === 8) code.value = c.slice(0, 4) + '-' + c.slice(4); });
+  const err = el('p', { class: 'auth-err', role: 'alert', text: message || '' });
+  const btn = el('button', { class: 'btn primary', type: 'submit', text: 'Go' });
+  s.replaceChildren(el('div', { class: 'auth-card' }, brand(),
+    el('h2', { class: 'auth-title', text: 'Type your code' }),
+    el('p', { class: 'auth-sub', text: 'Ask your mom, dad or another grown-up at home for a code. It has 8 letters and numbers.' }),
+    el('form', { class: 'auth-form', onsubmit: async ev => {
+      ev.preventDefault(); err.textContent = '';
+      const c = clean(code.value);
+      if (c.length !== 8) { err.textContent = 'The code has 8 letters and numbers. Check it and try again.'; code.focus(); return; }
+      btn.disabled = true;
+      try {
+        if (navigator.onLine === false) throw new Error('network');
+        const r = await fetch(CFG.supabaseUrl + '/functions/v1/account', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'kid_signin', code: c, otp: true }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !(j.token_hash || j.email && j.password)) throw new Error(j.error && !/reset code/i.test(j.error) ? j.error : 'Something went wrong. Wait a minute and try again.');
+        // First phone: a one-time password. Another phone: a one-time token, so the first one stays signed in.
+        const { data, error } = j.token_hash ? await sb.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' }) : await sb.auth.signInWithPassword({ email: j.email, password: j.password });
+        if (error) throw error;
+        ls.set(KID_KEY, '1');
+        done(data.session);
+      } catch (e) {
+        const m = String(e && e.message || e);
+        err.textContent = /fetch|network|load failed/i.test(m) ? 'No internet right now. Connect to Wi-Fi and try again.' : /invalid login/i.test(m) ? 'That code didn\'t work. Ask for a new one.' : m;
+        btn.disabled = false;
+      }
+    } }, field('Code', code, 'kid-code'), err, btn, el('button', { class: 'btn ghost', type: 'button', text: 'I\'m not a kid', onclick: back }))));
+}
+
 /* ---------- forgot password: a reset code from your partner ---------- */
 function showForgot(back, done) {
   const s = screen();
@@ -183,7 +253,8 @@ function showForgot(back, done) {
   s.replaceChildren(el('div', { class: 'auth-card' }, brand(),
     el('h2', { class: 'auth-title', text: 'Forgot password' }),
     el('div', { class: 'auth-step' }, el('b', { text: '1. Ask your partner for a reset code' }),
-      el('p', { class: 'auth-sub', text: 'On their phone: tap the people in the top corner of Homebase, then the "Reset password" button with your name. They\'ll see a 6-digit code that works for 15 minutes.' })),
+      el('p', { class: 'auth-sub', text: 'On their phone: tap the people in the top corner of Homebase, then the "Reset password" button with your name. They\'ll see a 6-digit code that works for 15 minutes.' }),
+      OWN ? null : el('p', { class: 'auth-sub', text: 'Co-parenting? Ask the person who shared Homebase with you for the code instead.' })),
     el('form', { class: 'auth-form', onsubmit: async ev => {
       ev.preventDefault(); err.textContent = ''; btn.disabled = true;
       try {
@@ -208,10 +279,14 @@ function showNoHome() {
     const s = screen();
     const meta = (session && session.user && session.user.user_metadata) || {};
     const intent = getIntent();
+    const use = (title, sub, onclick) => el('button', { class: 'choice', type: 'button', onclick }, el('span', null, el('b', { text: title, style: 'color:var(--ink);font-size:16px' }), el('span', { text: sub })));
     const choose = () => s.replaceChildren(el('div', { class: 'auth-card' }, brand(),
-      el('p', { class: 'auth-sub', text: `You're signed in as ${session.user.email}. Now start a home, or join the one your partner made.` }),
-      el('button', { class: 'btn primary big', type: 'button', text: 'Start a new home', onclick: () => { setIntent('new'); setup(); } }),
-      el('button', { class: 'btn big', type: 'button', text: 'Join my partner with a code', onclick: () => { setIntent('join'); join(); } }),
+      el('h2', { class: 'auth-title', text: 'What will you use Homebase for?' }),
+      el('p', { class: 'hint', text: `Signed in as ${session.user.email}` }),
+      use('Our home', 'You and your partner', () => { setIntent('new'); setup(false); }),
+      use('Just me', 'A home for one', () => { setIntent('new'); setup(true); }),
+      OWN || !hasModes || !coOpen() ? null : use('Co-parenting', 'Raising kids from two homes', () => { setIntent('new'); setupCo(); }),
+      el('button', { class: 'btn big', type: 'button', text: 'Join with a code', onclick: () => { setIntent('join'); join(); } }),
       el('button', { class: 'btn ghost', type: 'button', text: 'Sign out', onclick: async () => { setIntent(''); await sb.auth.signOut(); resolve('signed-out'); } })));
 
     const join = () => {
@@ -220,15 +295,15 @@ function showNoHome() {
       const err = el('p', { class: 'auth-err', role: 'alert' });
       const btn = el('button', { class: 'btn primary', type: 'submit', text: 'Join' });
       s.replaceChildren(el('div', { class: 'auth-card' }, brand(),
-        el('h2', { class: 'auth-title', text: 'Join your partner' }),
-        el('p', { class: 'auth-sub', text: 'Enter the code they sent you. They can make one in Homebase by tapping the people in the top corner.' }),
+        el('h2', { class: 'auth-title', text: 'Join with a code' }),
+        el('p', { class: 'auth-sub', text: 'Enter the 6 character code you were sent. Whoever started the home can make a new one in Homebase.' }),
         el('form', { class: 'auth-form', onsubmit: async ev => {
           ev.preventDefault(); err.textContent = ''; btn.disabled = true;
           try {
             if (!name.value.trim()) throw new Error('Add your first name.');
             const { data, error } = await sb.rpc('join_home', { p_code: code.value, p_name: name.value.trim() });
             if (error) throw error;
-            if (!data) throw new Error('That code didn\'t work. Check it, or ask your partner for a new one.');
+            if (!data) throw new Error('That code didn\'t work. Check it, or ask for a new one.');
             setIntent(''); try { localStorage.removeItem(NS + 'join'); } catch (e) { /* fine */ }
             resolve('joined');
           } catch (e) { err.textContent = friendly(String(e && e.message || e)); btn.disabled = false; }
@@ -236,7 +311,36 @@ function showNoHome() {
           el('button', { class: 'btn ghost', type: 'button', text: 'Back', onclick: choose }))));
     };
 
-    const setup = () => {
+    // Co-parenting: just the names. The kids, nights and invite steps happen inside the co-parent app (CoParent.setup).
+    const setupCo = () => {
+      const name = el('input', { type: 'text', id: 'cp-name', autocomplete: 'given-name', maxlength: 40, value: meta.name || '' });
+      const other = el('input', { type: 'text', id: 'cp-other', autocomplete: 'off', maxlength: 40 });
+      const home = el('input', { type: 'text', id: 'cp-home', autocomplete: 'off', maxlength: 60, 'aria-describedby': 'cp-home-hint' });
+      const auto = () => { const a = name.value.trim(), b = other.value.trim(); return a && b ? `${a} and ${b}` : 'Our kids'; };
+      const paint = () => { home.placeholder = auto(); };
+      name.addEventListener('input', paint); other.addEventListener('input', paint); paint();
+      const err = el('p', { class: 'auth-err', role: 'alert' });
+      const btn = el('button', { class: 'btn primary', type: 'submit', text: 'Next' });
+      s.replaceChildren(el('div', { class: 'auth-card' }, brand(),
+        el('h2', { class: 'auth-title', text: 'Who are the parents?' }),
+        el('p', { class: 'auth-sub', text: 'You can start on your own. The other parent can join later with a code.' }),
+        el('form', { class: 'auth-form', onsubmit: async ev => {
+          ev.preventDefault(); err.textContent = ''; btn.disabled = true;
+          try {
+            if (!name.value.trim()) throw new Error('Add your first name.');
+            if (!other.value.trim()) throw new Error('Add the other parent\'s first name.');
+            const { error } = await sb.rpc('create_coparent_home', { p_home: home.value.trim() || auto(), p_name: name.value.trim(), p_other_name: other.value.trim(),
+              p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || '' });
+            if (error) throw error;
+            setIntent(''); ls.set(CP_NEW_KEY, '1');
+            resolve('created');
+          } catch (e) { err.textContent = friendly(String(e && e.message || e)); btn.disabled = false; }
+        } }, field('Your first name', name, 'cp-name'), field('The other parent\'s first name', other, 'cp-other'),
+          field('Name for this home (optional)', home, 'cp-home'), el('p', { class: 'hint', id: 'cp-home-hint', text: 'The other parent and the kids will see it too.' }),
+          err, btn, el('button', { class: 'btn ghost', type: 'button', text: 'Back', onclick: choose }))));
+    };
+
+    const setup = solo => {   // solo: they picked "Just me" on the question before this
       const name = el('input', { type: 'text', id: 'su-name', autocomplete: 'given-name', value: meta.name || '' });
       const home = el('input', { type: 'text', id: 'su-home', autocomplete: 'off', placeholder: 'e.g. The Rivera House' });
       const city = el('input', { type: 'text', id: 'su-city', autocomplete: 'off', placeholder: 'Your city' });
@@ -252,11 +356,6 @@ function showNoHome() {
           } catch (e) { /* weather search is optional */ }
         }, 350);
       });
-      let solo = null;   // nothing picked yet: people choose "Me and a partner" or "Just me" themselves
-      const whoRow = el('div', { class: 'seg', role: 'group', 'aria-label': 'Who is this home for' });
-      const paintWho = () => whoRow.replaceChildren(...[[false, 'Me and a partner'], [true, 'Just me']].map(([k, l]) =>
-        el('button', { type: 'button', class: k === solo ? 'on' : '', 'aria-pressed': k === solo ? 'true' : 'false', text: l, onclick: () => { solo = k; paintWho(); } })));
-      paintWho();
       const hasPet = el('input', { type: 'checkbox', class: 'switch', id: 'su-pet', 'aria-label': 'We have a pet' });
       const petName = el('input', { type: 'text', id: 'su-petname', autocomplete: 'off', placeholder: 'Pet\'s name' });
       let kind = 'dog';
@@ -275,7 +374,6 @@ function showNoHome() {
           ev.preventDefault(); err.textContent = ''; btn.disabled = true;
           try {
             if (!name.value.trim()) throw new Error('Add your first name.');
-            if (solo === null) throw new Error('Choose who this home is for: "Me and a partner" or "Just me".');
             if (hasPet.checked && !petName.value.trim()) throw new Error('Add your pet\'s name, or turn the pet switch off.');
             if (!loc && city.value.trim().length >= 3) { try { loc = (await weather.search(city.value.trim()))[0] || null; } catch (e) { /* optional */ } }
             const { data, error } = await sb.rpc('create_home', { p_home: home.value.trim(), p_name: name.value.trim(), p_has_pet: hasPet.checked,
@@ -291,8 +389,7 @@ function showNoHome() {
           } catch (e) { err.textContent = friendly(String(e && e.message || e)); btn.disabled = false; }
         } },
           field('Your first name', name, 'su-name'),
-          el('div', { class: 'field' }, el('span', { class: 'field-label', text: 'Who is this home for?' }), whoRow,
-            el('span', { class: 'hint', text: '"Just me" hides partner things like date nights, check-ins and invites. You can change it later.' })),
+          solo ? el('p', { class: 'hint', text: '"Just me" hides partner things like date nights, check-ins and invites. You can change it later.' }) : null,
           field('Home name', home, 'su-home'),
           field('City, for weather', city, 'su-city'), cityList,
           el('label', { class: 'field field-toggle', for: 'su-pet' }, el('span', { text: 'We have a pet' }), hasPet), petBox,
@@ -341,7 +438,7 @@ function showNoHome() {
       const box = el('div', { class: 'join-code', text: '…' });
       s.replaceChildren(el('div', { class: 'auth-card' }, brand(),
         el('h2', { class: 'auth-title', text: 'Invite your partner' }),
-        el('p', { class: 'auth-sub', text: 'Send them this code. It works once and lasts 7 days. They tap "Join my partner with a code".' }),
+        el('p', { class: 'auth-sub', text: 'Send them this code. It works once and lasts 7 days. They tap "Join with a code".' }),
         box, inviteButtons(() => box.dataset.code),
         el('p', { class: 'hint center', text: 'You can start now. You can make a new code any time by tapping the people in the top corner.' }),
         el('button', { class: 'btn ghost', type: 'button', text: 'Done', onclick: () => resolve('created') })));
@@ -349,13 +446,13 @@ function showNoHome() {
       catch (e) { box.textContent = 'Couldn\'t make a code. You can make one later.'; }
     };
 
-    if (intent === 'join' || savedJoin()) join(); else if (intent === 'new') setup(); else choose();
+    if (intent === 'join' || savedJoin()) join(); else choose();
   });
 }
 /** "Text the code" and "Copy invite link" buttons; code() returns the current code. */
 function inviteButtons(code) {
   const link = () => location.origin + location.pathname + '?join=' + String(code() || '').replace(/[^A-Z0-9]/gi, '');
-  const msg = () => `Join our Homebase! Open ${link()} and tap "Join my partner with a code". Code: ${code()}`;
+  const msg = () => `Join our Homebase! Open ${link()} and tap "Join with a code". Code: ${code()}`;
   return el('div', { class: 'auth-form' },
     el('button', { class: 'btn primary', type: 'button', text: 'Text the code', onclick: async () => {
       if (!code()) return;
@@ -380,12 +477,27 @@ function showOffline() {
       el('button', { class: 'btn primary', type: 'button', text: 'Try again', onclick: () => resolve() })));
   });
 }
-const MEMBER_KEY = NS + 'member';
 function cachedMember(uid) {
   try { const m = JSON.parse(localStorage.getItem(MEMBER_KEY) || 'null'); return m && m.user_id === uid ? m : null; } catch (e) { return null; }
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const isAuthError = e => e && (e.status === 401 || e.code === 'PGRST301' || e.code === 'PGRST303' || /jwt/i.test(String(e.message || '')));
+
+/** My member row with the home's mode and my role in it. On a database without co-parenting yet, the plain row: a normal home. */
+let hasModes = !OWN;
+async function myRow() {
+  if (hasModes) {
+    const { data, error } = await sb.from('members').select('user_id,name,color,photo,role,side,kid_id,household,households(mode)').eq('user_id', session.user.id).maybeSingle();
+    if (!error) {
+      if (!data) return { data, error };
+      const { households, role, side, kid_id, ...row } = data, mode = (households && households.mode) || 'home';
+      return { data: mode === 'coparent' ? { ...row, mode, role, side, kid_id } : { ...row, mode }, error };
+    }
+    if (error.code !== '42703' && !/^PGRST2/.test(error.code || '')) return { data: null, error };
+    hasModes = false;
+  }
+  return memberRows(q => q.eq('user_id', session.user.id).maybeSingle(), ',household');
+}
 
 /** Look up this person's household, riding out a slow network or an expired sign-in.
  *  Returns the member row, 'not-member', 'signed-out' or 'offline'. */
@@ -394,8 +506,8 @@ async function findMember() {
   for (let i = 0; i < delays.length; i++) {
     if (delays[i]) await wait(delays[i]);
     if (i === 1) showConnecting();
-    const { data, error } = await memberRows(q => q.eq('user_id', session.user.id).maybeSingle(), ',household');
-    if (data) { try { localStorage.setItem(MEMBER_KEY, JSON.stringify(data)); } catch (e) { /* fine */ } return data; }
+    const { data, error } = await myRow();
+    if (data) { if (!DEMO) try { localStorage.setItem(MEMBER_KEY, JSON.stringify(data)); } catch (e) { /* fine */ } return data; }
     if (!error) return 'not-member';
     if (isAuthError(error)) {
       const r = await sb.auth.refreshSession();
@@ -407,11 +519,24 @@ async function findMember() {
 }
 
 const ready = (async () => {
+  if (appMode === 'coparent' && !DEMO) {
+    await null;   // let the rest of this file set itself up first
+    // A co-parent home opened here before: open with what this phone has, then check with the server.
+    const c = readJson(MEMBER_KEY), kept = readJson(sb.auth.storageKey);
+    if (kept && kept.user && c.user_id === kept.user.id) {
+      session = kept; member = c; household = c.household;
+      watchSignOut(); startRealtime(); recheckCo();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) recheckCo(); }); window.addEventListener('online', recheckCo);
+      return true;
+    }
+  }
   const { data } = await sb.auth.getSession();
   session = data.session;
   for (;;) {
     if (!session) session = await showSignIn();
     const m = await findMember();
+    if (m === 'not-member' && (ls.get(KID_KEY) || (session.user.user_metadata || {}).kid)) {   // a parent switched this kid's sign-in off
+      ls.set(KID_KEY, '1'); await sb.auth.signOut().catch(() => {}); session = await showSignIn('Your sign-in was turned off. Ask for a new code.'); continue; }
     if (m === 'not-member') { const r = await showNoHome(); if (r === 'signed-out') session = null; continue; }
     if (m === 'signed-out') { await sb.auth.signOut().catch(() => {}); session = null; continue; }
     if (m === 'offline') {
@@ -421,6 +546,8 @@ const ready = (async () => {
     }
     member = m; household = m.household; break;
   }
+  await openApp(member);
+  if (isCo(member)) { showConnecting(); watchSignOut(); startRealtime(); return true; }   // startCo() below opens it
   hideScreen();
   await home.info().catch(() => null);
   // Keep the household's time zone current so timed alerts fire at local times.
@@ -429,9 +556,13 @@ const ready = (async () => {
     if (tz) await sb.from('households').update({ tz }).eq('id', household);
   } catch (e) { /* not critical */ }
   startRealtime();
-  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { try { localStorage.removeItem(MEMBER_KEY); localStorage.removeItem(HOME_KEY); } catch (e) { /* fine */ } idb.clear().finally(() => location.reload()); } });
+  watchSignOut();
   return true;
 })();
+function watchSignOut() {
+  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') { try { [MEMBER_KEY, HOME_KEY, CP_HOME_KEY, CP_NEW_KEY].forEach(k => localStorage.removeItem(k)); } catch (e) { /* fine */ } if (isCo(member)) history.replaceState(null, '', location.pathname);   // whoever signs in next starts on their first tab
+    idb.clear().finally(() => location.reload()); } });
+}
 
 /* ---------- document store (same shape as the artifact db API) ---------- */
 const SEG = /^[A-Za-z0-9_\-.~:@+]{1,200}$/;
@@ -441,7 +572,9 @@ function checkPath(p, even) {
   if (typeof p !== 'string' || !p) throw new TypeError('Path must be a non-empty string');
   const parts = p.split('/');
   if (parts.some(x => !SEG.test(x) || x === '.' || x === '..')) throw new TypeError('Invalid path: ' + p);
-  if ((parts.length % 2 === 0) !== even) throw new TypeError(`Path needs an ${even ? 'even' : 'odd'} number of segments: ${p}`);
+  // A co-parent's private rows, data/users/<me>/cp_work/<id>, have one part fewer than the usual pairs (docs/COPARENT.md).
+  const own = parts[0] === 'data' && parts[1] === 'users' && /^cp_/.test(parts[3] || '') ? 1 : 0;
+  if (((parts.length + own) % 2 === 0) !== even) throw new TypeError(`Path needs an ${even ? 'even' : 'odd'} number of segments: ${p}`);
 }
 function newId() {
   const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', b = crypto.getRandomValues(new Uint8Array(20));
@@ -580,7 +713,7 @@ function startRealtime() {
       if (p.eventType === 'DELETE') e.docs.delete(row.path); else e.docs.set(row.path, p.new.data);
       notify(c); persist(c);
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: 'household=eq.' + household }, () => { membersAt = 0; })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: 'household=eq.' + household }, () => { membersAt = 0; cpChanged(); })
     .subscribe();
   // Phones pause pages in the background; catch up on anything missed when Homebase comes back.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) reloadAll(); });
@@ -882,7 +1015,7 @@ const photos = {
 /** Every stored photo in this home (memories), removed in batches. */
 async function removeAllPhotos() {
   const bucket = sb.storage.from('photos');
-  for (const dir of ['memories', '']) {
+  for (const dir of isCo(member) ? ['kids', 'people', ''] : ['memories', '']) {
     const prefix = dir ? `${household}/${dir}` : `${household}`;
     for (let round = 0; round < 50; round++) {
       const { data, error } = await bucket.list(prefix, { limit: 100 });
@@ -971,8 +1104,111 @@ const home = {
   },
 };
 
+/* ---------- the co-parent app: loading it, and what it can ask for ---------- */
+const cpSubs = new Set();
+let cpInfo = DEMO ? null : readJson(CP_HOME_KEY);
+function cpChanged() { if (!isCo(member)) return; const was = JSON.stringify(cpInfo); cpHome().then(() => JSON.stringify(cpInfo) !== was && cpSubs.forEach(f => { try { f(cpInfo); } catch (e) { console.error(e); } })).catch(() => {}); }
+/** { id, name, tz, members: [{ id, name, color, photo, role, side, kidId }] }: from the server, or the copy on this phone. */
+async function cpHome() {
+  const [h, ms] = await Promise.all([
+    sb.from('households').select('id,name,tz').eq('id', household).maybeSingle(),
+    sb.from('members').select('user_id,name,color,photo,role,side,kid_id').eq('household', household)]);
+  if (h.error || ms.error || !h.data) { if (cpInfo) return cpInfo; throw toErr(h.error || ms.error || 'No home'); }
+  cpInfo = { id: h.data.id, name: h.data.name, tz: h.data.tz,
+    members: ms.data.map(m => ({ id: m.user_id, name: m.name, color: m.color, photo: m.photo || null, role: m.role || 'parent', side: m.side || null, kidId: m.kid_id || null })) };
+  if (!DEMO) try { localStorage.setItem(CP_HOME_KEY, JSON.stringify(cpInfo)); } catch (e) { /* fine */ }
+  return cpInfo;
+}
+/** Opened from this phone's copy: make sure it still holds, and start over if this person's place changed. */
+async function recheckCo() {
+  const m = await myRow().catch(() => ({ error: true }));
+  if (m.error) { if (isAuthError(m.error)) { const r = await sb.auth.refreshSession(); if (r.data && r.data.session) session = r.data.session; } return; }   // tried again when the app is next opened or the phone is back online
+  if (!m.data) { try { localStorage.removeItem(MEMBER_KEY); localStorage.removeItem(CP_HOME_KEY); } catch (e) { /* fine */ } await idb.clear(); location.reload(); return; }
+  const was = [member.household, member.mode, member.role, member.side, member.kid_id].join('|');
+  try { localStorage.setItem(MEMBER_KEY, JSON.stringify(m.data)); } catch (e) { /* fine */ }
+  if ([m.data.household, m.data.mode, m.data.role, m.data.side, m.data.kid_id].join('|') !== was) { location.reload(); return; }
+  Object.assign(member, m.data); cpChanged();
+}
+// In the order they run. A new file goes in this list and in sw.js, so it opens offline. The first two must load; a later one that
+// isn't on the server is skipped, and the plain stand-in for that screen shows instead.
+const CO_SCRIPTS = ['coparent-core.js', 'coparent.js', 'coparent-ui.js', 'coparent-events.js', 'coparent-kids.js', 'coparent-schedule.js',
+  'coparent-mine.js', 'coparent-money.js', 'coparent-messages.js', 'coparent-setup.js'];
+const CO_FONTS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400..800&family=Gabarito:wght@700;800&display=swap';
+let cpFiles = null;
+function loadCoFiles() {
+  const add = (tag, a) => new Promise((res, rej) => { const e = el(tag, a); e.onload = () => res(); e.onerror = () => { e.remove(); rej(new Error('Couldn\'t load ' + (a.src || a.href))); }; if (tag === 'script') e.async = false; document.head.append(e); });
+  const script = (src, i) => add('script', { src }).catch(async e => {
+    if (i < 2) throw e;
+    // Not on the server, or no signal and never saved: go on without it. A dropped connection: try the lot again.
+    if (navigator.onLine !== false && (await fetch(src, { method: 'HEAD' })).status !== 404) throw e;
+    console.warn(e.message);
+  });
+  if (cpFiles) return cpFiles;
+  add('link', { rel: 'stylesheet', href: CO_FONTS }).catch(() => {});   // the phone's own font until (or if) these arrive
+  return (cpFiles = Promise.all([add('link', { rel: 'stylesheet', href: 'coparent.css' }), ...CO_SCRIPTS.map(script)]).catch(e => { cpFiles = null; throw e; }));
+}
+/** A photo file, shrunk to a JPEG, kept in the home's private folder. Returns its stored path. */
+async function cpPhoto(folder, file) {
+  const raw = atob(await blobToJpeg(file)), id = newId();
+  return photos.upload(`${folder === 'people' ? 'people' : 'kids'}/${id}.jpg`, new Blob([Uint8Array.from(raw, c => c.charCodeAt(0))], { type: 'image/jpeg' }));
+}
+const cpRpc = async (fn, args) => { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw error.code === 'P0001' ? { code: 'form', message: error.message } : toErr(error); return data; };
+/** Everything coparent.js may use besides db and user. A kid's phone only gets what a kid may do. */
+function cpPlatform() {
+  const all = {
+    home: () => cpInfo, refreshHome: cpHome, members: () => (cpInfo ? cpInfo.members : []),
+    /** fn(home) after someone joins, leaves or changes their look; returns a stop function. */
+    onMembers: fn => { cpSubs.add(fn); return () => cpSubs.delete(fn); },
+    tz: () => (cpInfo && cpInfo.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago',
+    photoLink, alerts: { status: push.status, on: push.enable, off: push.disable, test: push.test },
+    signOut: () => sb.auth.signOut(), isOffline: () => offline || navigator.onLine === false, isStandalone, demo: DEMO,
+  };
+  if (member.role === 'kid') return Object.freeze(all);
+  return Object.freeze({ ...all,
+    setHome: async fields => { const row = {}; for (const k of ['name', 'tz']) if (k in fields) row[k] = fields[k];
+      const { error } = await sb.from('households').update(row).eq('id', household); if (error) throw toErr(error); return cpHome(); },
+    inviteCode: () => cpRpc('make_join_code'),
+    inviteLink: code => location.origin + location.pathname + '?join=' + String(code || '').replace(/[^A-Z0-9]/gi, ''),
+    makeKidCode: kidId => cpRpc('make_kid_code', { p_kid_id: kidId }),
+    removeKidSignin: kidId => cpRpc('remove_kid_signin', { p_kid_id: kidId }),
+    kidSignins: () => cpRpc('kid_signins'),
+    photoUpload: cpPhoto, photoRemove: photos.remove, setLook: user.setLook,
+    /** Answer the other parent's request. The database applies the nights or pattern in the same step. */
+    answer: async (id, yes) => { const r = await cpRpc('cp_answer', { p_id: id, p_yes: !!yes });
+      await Promise.all(['cp_swaps', 'cp_nights', 'cp_settings'].filter(c => cache.has(c)).map(c => syncColl(c).catch(() => {}))); return r; },
+    leave: async () => {
+      const { data: people, error } = await sb.from('members').select('user_id,role').eq('household', household);
+      if (error) throw toErr(error);
+      if (people.filter(p => p.role !== 'kid').length <= 1) await removeAllPhotos();   // the last parent out takes the home with them
+      await cpRpc('leave_home');
+      try { [MEMBER_KEY, CP_HOME_KEY, CP_NEW_KEY].forEach(k => localStorage.removeItem(k)); } catch (e) { /* fine */ }
+      await idb.clear(); location.reload();
+    },
+    /** True right after this home was made, until the setup steps say they're done. */
+    isNew: () => !!ls.get(CP_NEW_KEY), setupDone: () => ls.set(CP_NEW_KEY, ''),
+  });
+}
+async function startCo() {
+  if (!isCo(member)) return;
+  for (;;) {
+    try { await Promise.all([loadCoFiles(), cpInfo ? null : cpHome()]); break; }
+    catch (e) { console.error(e); await showOffline(); }
+  }
+  if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.ready.then(r => r.active.postMessage('save-coparent')).catch(() => {});   // keep its files for opening offline
+  // Take the normal app's frame and styles away, so nothing of it shows or leaks into the co-parent look.
+  hideScreen();
+  document.querySelectorAll('header.top,#bannerWrap,#main,#lightsHost,#fab,nav.tabbar,#a2hs').forEach(e => e.remove());
+  const css = document.getElementById('home-css'); if (css) css.disabled = true;
+  document.documentElement.classList.remove('hb-wait'); document.documentElement.removeAttribute('data-hb');
+  const mine = cpInfo.members.find(m => m.id === session.user.id) || {};
+  const me = { id: session.user.id, name: mine.name || member.name || '', role: member.role || 'parent', side: member.side || null, kidId: member.kid_id || null, color: mine.color || member.color, photo: mine.photo || null };
+  window.CoParent.start({ db, user, home: { id: cpInfo.id, name: cpInfo.name, tz: cpInfo.tz }, me, platform: cpPlatform() });
+}
+if (appMode === 'coparent') loadCoFiles().catch(() => {});   // fetch the files while the home is looked up
+ready.then(startCo).catch(e => console.error(e));
+
 /* ---------- what the app sees ---------- */
 const spaces = { db, user, sample: CFG.aiEnabled ? sample : null };
 window.claude = Object.freeze({ use: name => ready.then(() => spaces[name] || null) });
-window.homebase = Object.freeze({ push, photos, links, weather, home, signOut: () => sb.auth.signOut(), isStandalone, client: sb, isOffline: () => offline, ready, video: showVideo });
+window.homebase = Object.freeze({ push, photos, links, weather, home, signOut: () => sb.auth.signOut(), isStandalone, client: sb, isOffline: () => offline, ready, video: showVideo, boot });
 })();

@@ -36,7 +36,7 @@ img{max-width:100%}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600;700;800&display=swap">
-<style>
+<style id="home-css">
 /* Layout: phone-first app shell. Sticky header, one 640px column, fixed bottom tab bar, bottom sheets for adding and editing. */
 :root{
   --bg:#F2F5F4; --surface:#FFFFFF; --surface-2:#E7EDEB; --line:#D9E1DF;
@@ -1665,6 +1665,8 @@ body.lk-dark .pt-kind[aria-pressed="true"]{box-shadow:0 0 0 2px var(--sheet),0 0
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
+<style>.hb-wait header.top,.hb-wait #main,.hb-wait .tabbar{visibility:hidden}</style>
+<script>try{if(/[?&]demo=coparent/.test(location.search)||/"mode":"coparent"/.test(localStorage['hbf-member']))document.documentElement.classList.add('hb-wait')}catch(e){}   // a co-parent home: never show the normal app's frame (platform.js)</script>
 
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/examples/jsm/"}}</script>
 </head>
@@ -1691,7 +1693,7 @@ document.write('<script src="'+(window.HB_DEMO?'demo.js':'vendor/supabase.js')+'
 <script src="quickparse.js"></script>
 <script src="schedread.js"></script>
 <script>
-(() => {
+window.homebase.boot(() => {   // runs only for a normal home; a co-parent home opens coparent.js instead (platform.js)
 "use strict";
 const OWN_APP=!!(window.HOMEBASE_CONFIG||{}).ownApp;   // the owner's own copy: one home, no sign-up, no feedback
 const LSP=window.HB_DEMO?'hbd-':((window.HOMEBASE_CONFIG||{}).storagePrefix||'hbf-');   // the demo keeps its own settings
@@ -4366,7 +4368,7 @@ async function openHome(){
         h('p',{class:'hint',style:'margin:0',text:'Works once and lasts 7 days. Making a new code cancels the old one.'})); }
       catch(e){ toast(errText(e)); make.disabled=false; } }},others.length?'Invite someone else':'Make an invite code');
     slot.append(make);
-    box.append(group(others.length?'Invite':'Invite your partner',h('p',{class:'hint',style:'margin:0',text:'They open Homebase, tap "Join my partner with a code", and type it in.'}),slot));
+    box.append(group(others.length?'Invite':'Invite your partner',h('p',{class:'hint',style:'margin:0',text:'They open Homebase, tap "Join with a code", and type it in.'}),slot));
   }
 
   // password resets for the people in this home
@@ -6812,7 +6814,7 @@ async function boot(){
   document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; loadWeather(); checkHueReturn(); if(today()!==day){ day=today(); runAutopay(); go(S.tab); } });
 }
 boot();
-})();
+});
 </script>
 
 </body>

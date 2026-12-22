@@ -4,10 +4,23 @@
 const CACHE = 'hbf-app-v48';
 const SHELL = ['./', './index.html', './platform.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/apple-touch-icon.png', './vendor/supabase.js', './quickparse.js', './schedread.js'];
+// The co-parent app's files. Only phones that have opened a co-parent home keep them: platform.js asks for them ('save-coparent'),
+// and after that every new version saves them too. Each on its own, so one missing file never stops the rest.
+const COPARENT = ['./coparent.css', './coparent-core.js', './coparent.js', './coparent-ui.js', './coparent-events.js', './coparent-kids.js', './coparent-schedule.js',
+  './coparent-mine.js', './coparent-money.js', './coparent-messages.js', './coparent-setup.js',
+  ...['morning', 'day', 'evening', 'night'].flatMap(t => ['here', 'here-car', 'there', 'there-car'].map(k => `./coparent-art/${t}-${k}.webp`))];
+const saveCoparent = async fresh => { const c = await caches.open(CACHE);
+  await Promise.all(COPARENT.map(async u => { if (fresh || !(await c.match(u))) await c.add(fresh ? new Request(u, { cache: 'reload' }) : u).catch(() => {}); })); };
+self.addEventListener('message', e => { if (e.data === 'save-coparent') e.waitUntil(saveCoparent(false)); });
 
 self.addEventListener('install', e => {
-  // cache: 'reload' skips the browser's own 10-minute copy, so a new version saves the new files
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).catch(() => {}).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const co = await caches.match('./coparent.js').catch(() => null);
+    // cache: 'reload' skips the browser's own 10-minute copy, so a new version saves the new files
+    await caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).catch(() => {});
+    if (co) await saveCoparent(true).catch(() => {});
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('hbf-') && k !== CACHE) await caches.delete(k);

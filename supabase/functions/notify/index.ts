@@ -2,6 +2,7 @@
 //  - type "doc":  called by a database trigger the moment a note, task or event is added
 //  - type "tick": called every 15 minutes by pg_cron for timed reminders
 //  - type "done": called by a database trigger when someone ticks off a task or chore
+//  - type "coparent": called by a database trigger in a co-parenting home (new message, request, answer or event)
 //  - type "test": called by the app when someone taps "Send a test alert"
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import webpush from "npm:web-push@3.6.7";
@@ -97,6 +98,7 @@ type Prefs = {
   bills: { on: boolean; time: string }; date: { on: boolean; before: number }; big: { on: boolean; days: number };
   checkin: { on: boolean; time: string }; week: { on: boolean; day: number; time: string }; note: boolean; datePlanned: boolean; assigned: boolean; liked: boolean;
   done: { on: boolean; mode: string; time: string }; added: boolean; heading: boolean; trade: boolean;
+  cpMessage: boolean; cpSwap: boolean; cpEvent: boolean; cpHandoff: boolean;
 };
 const DEFAULTS: Prefs = {
   morning: { on: true, time: "08:00" }, petAm: { on: true, time: "10:00" }, petPm: { on: true, time: "19:00" },
@@ -106,6 +108,7 @@ const DEFAULTS: Prefs = {
   added: false,   // any new task or chore, not just ones for you; starts off
   heading: false,   // the other person is heading home; starts off
   trade: true,   // "can you take this?" asks are a direct question, so they start on
+  cpMessage: true, cpSwap: true, cpEvent: true, cpHandoff: true,   // co-parenting homes only: messages, requests and answers, new events, tomorrow's hand-off
 };
 function withDefaults(p: any): Prefs {
   const out: any = structuredClone(DEFAULTS);
@@ -263,6 +266,98 @@ async function onDone(b: Doc) {
   return sendTo(to, { title: `${first(by)} finished a ${chore ? "chore" : "task"} ✓`,
     body: chore && isDate(cur.due) ? `${title} · next one ${fmtDate(cur.due)}` : title, url: "./#lists", tag: `done-${b.path}` });
 }
+
+// ---------- co-parenting homes (docs/COPARENT.md) ----------
+type Person = Member & { role: string; side: string | null; kid_id: string | null };
+async function coparentPeople(household: string) {
+  const { data, error } = await admin.from("members").select("user_id,name,role,side,kid_id").eq("household", household);
+  if (error) throw error;
+  return (data ?? []) as Person[];
+}
+/** A new message, request, answer or event. The database sends only which record it was. Messages, requests and
+ *  money never go to a kid, and a message's words are never put in an alert (a kid may be holding the phone). */
+async function onCoparent(b: Doc) {
+  const { data: row } = await admin.from("docs").select("data").eq("household", b.household).eq("path", b.path).maybeSingle();
+  if (!row) return 0;   // taken back already
+  const d = row.data as Doc, ps = await coparentPeople(b.household), prefs = await prefsFor(b.household);
+  const who = (id: unknown) => ps.find((m) => m.user_id === id)?.name?.split(" ")[0] || "The other parent";
+  const parents = ps.filter((m) => m.role === "parent").map((m) => m.user_id);
+  const wants = (k: "cpMessage" | "cpSwap" | "cpEvent") => (u: string) => prefOf(prefs, u)[k];
+  if (b.kind === "message") {
+    return sendTo(parents.filter((u) => u !== d.by).filter(wants("cpMessage")), { title: `New message from ${who(d.by)}`, body: "Open Homebase to read it.", url: "./", tag: "cp-message" });
+  }
+  const days = Object.keys(d.nights ?? {}).filter(isDate).sort();
+  const what = d.kind === "pattern" ? "A new schedule" : d.kind === "holiday" ? (d.holiday?.doc ? `Holiday: ${String(d.holiday.doc.name ?? "").slice(0, 60)}` : "Removing a holiday") : days.length === 1 ? `The night of ${fmtDate(days[0])}` : `${days.length} nights, starting ${days[0] ? fmtDate(days[0]) : "soon"}`;
+  if (b.kind === "swap") {
+    if (d.status !== "asked") return 0;
+    return sendTo(parents.filter((u) => u !== d.by).filter(wants("cpSwap")), { title: `${who(d.by)} asked to change the schedule`, body: `${what}. Say yes or no in Homebase.`, url: "./", tag: "cp-swap" });
+  }
+  if (b.kind === "answer") {
+    return sendTo(parents.filter((u) => u === d.by && u !== d.answeredBy).filter(wants("cpSwap")), { title: `${who(d.answeredBy)} said ${d.status === "yes" ? "yes" : "no"}`, body: `${what}.${d.status === "yes" ? " The calendar is updated." : " Nothing changed."}`, url: "./", tag: "cp-answer" });
+  }
+  if (b.kind === "event") {
+    // both parents, and the kid it is for
+    const to = ps.filter((m) => m.user_id !== d.by && (m.role === "parent" || (m.kid_id && m.kid_id === d.kid))).map((m) => m.user_id);
+    const { data: kid } = await admin.from("docs").select("data").eq("household", b.household).eq("path", `cp_kids/${d.kid}`).maybeSingle();
+    const name = String((kid?.data as Doc)?.name ?? "").split(" ")[0];
+    return sendTo(to.filter(wants("cpEvent")), { title: `${who(d.by)} added ${String(d.title ?? "an event").slice(0, 80)}`, body: `${name ? name + " · " : ""}${isDate(d.date) ? fmtDate(d.date) : ""}${d.time ? " at " + fmtTime(d.time) : ""}`, url: "./", tag: "cp-event" });
+  }
+  return 0;
+}
+/** Who has a night: a cp_nights row, else a holiday, else the pattern. The same rules as coparent-core.js. */
+function nightSide(date: string, st: { nights: Record<string, Doc>; holidays: Doc[]; pattern?: Doc; past?: Doc[] }): string | null {
+  if (st.nights[date]?.side) return st.nights[date].side;
+  const other = (s: string) => (s === "a" ? "b" : "a"), mod = (n: number, m: number) => ((n % m) + m) % m;
+  const inYears = (s: string, n: number) => { const { y, m, d } = parse(s); return ymd(y + n, m, Math.min(d, dim(y + n, m))); };
+  const holiday = (h: Doc): string | null => {
+    if (!isDate(h.from) || !isDate(h.to)) return null;
+    const f = h.firstYearSide || "a";
+    if (h.side !== "alternate") {
+      if (date < h.from || date > h.to) return null;
+      return h.side !== "split" ? h.side : dn(date) - dn(h.from) < Math.ceil((dn(h.to) - dn(h.from) + 1) / 2) ? f : other(f);
+    }
+    const y0 = parse(h.from).y, base = h.year || y0, y = parse(date).y;
+    for (const yr of [y, y - 1]) {   // y - 1: a break that runs over New Year
+      if (yr < Math.min(base, y0)) continue;
+      if (date >= inYears(h.from, yr - y0) && date <= inYears(h.to, yr - y0)) return mod(yr - base, 2) ? other(f) : f;
+    }
+    return null;
+  };
+  // when two holidays cover a night, the shorter one wins
+  const hit = st.holidays.map((h) => ({ side: holiday(h), n: isDate(h.from) && isDate(h.to) ? dn(h.to) - dn(h.from) : 0, id: String(h.id) })).filter((x) => x.side)
+    .sort((x, y) => x.n - y.n || (x.id < y.id ? -1 : 1))[0];
+  if (hit) return hit.side;
+  // the newest pattern that had started by then; before all of them, the oldest one
+  const all = [...(Array.isArray(st.past) ? st.past : []), st.pattern].filter((x): x is Doc => !!x && isDate(x.start));
+  const p = all.filter((x) => x.start <= date).pop() ?? all[0];
+  return p && typeof p.days === "string" && p.days && isDate(p.start) ? p.days[mod(dn(date) - dn(p.start), p.days.length)] : null;
+}
+/** At 6 PM home time, tells the parents when the kids change homes tomorrow. */
+async function coparentTick(hh: Doc) {
+  const { date: T, min } = localNow(hh.tz || "America/New_York");
+  if (min < 18 * 60 || min >= 18 * 60 + 15) return 0;
+  const next = addDays(T, 1);
+  const { data: rows, error } = await admin.from("docs").select("coll,path,data").eq("household", hh.id)
+    .or(`coll.in.(cp_settings,cp_holidays),path.in.(cp_nights/${T},cp_nights/${next},cp_handoff/${next})`);
+  if (error) throw error;
+  const at = (p: string) => (rows ?? []).find((r) => r.path === p)?.data as Doc | undefined;
+  const settings = at("cp_settings/main") ?? {};
+  const st = { nights: { [T]: at(`cp_nights/${T}`) ?? {}, [next]: at(`cp_nights/${next}`) ?? {} }, pattern: settings.pattern, past: settings.past,
+    holidays: (rows ?? []).filter((r) => r.coll === "cp_holidays").map((r) => ({ id: r.path.split("/").pop(), ...r.data })) };
+  const from = nightSide(T, st), to = nightSide(next, st);
+  if (!from || !to || from === to) return 0;
+  const ps = (await coparentPeople(hh.id)).filter((m) => m.role === "parent"), prefs = await prefsFor(hh.id);
+  const there = String(ps.find((m) => m.side === to)?.name || settings.names?.[to] || "").split(" ")[0] || "the other parent";
+  const own = at(`cp_handoff/${next}`) ?? {}, time = own.time || settings.handoff?.time, place = own.place || settings.handoff?.place;
+  const when = `${time ? " at " + fmtTime(time) : ""}${place ? " · " + String(place).slice(0, 80) : ""}`;
+  let sent = 0;
+  for (const m of ps) {
+    if (!prefOf(prefs, m.user_id).cpHandoff || !(await once(`${hh.id}:cp-handoff:${m.user_id}:${next}`))) continue;
+    const mine = m.side === to;
+    sent += await deliver(m.user_id, { title: "Hand-off tomorrow", body: `${mine ? "The kids come to you" : `The kids go to ${there}`}${when}`, url: "./", tag: "cp-handoff" });
+  }
+  return sent;
+}
 const localDate = (iso: string, tz: string) => {
   const t = Date.parse(iso); if (!Number.isFinite(t)) return "";
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
@@ -343,11 +438,12 @@ function weekAhead(u: string, T: string, events: Doc[], bills: Doc[], tasks: Doc
 }
 
 async function tick() {
-  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind,pets,solo,features");
+  const { data: hhs } = await admin.from("households").select("id,tz,lat,lon,has_pet,pet_name,pet_kind,pets,solo,features,mode");
   let sent = 0;
   for (const hh of hhs ?? []) {
     // One home with bad data (an unknown time zone, an odd record) must not stop the others.
     try {
+      if (hh.mode === "coparent") { sent += await coparentTick(hh); continue; }   // none of the reminders below apply there
       const tz = hh.tz || "America/New_York";
       const { date: T, min } = localNow(tz);
       const at = (time: string | number) => { const t = typeof time === "number" ? time : toMin(time); return min >= t && min < t + 15; };
@@ -514,6 +610,7 @@ Deno.serve(async (req) => {
     }
     if (!CRON_SECRET || req.headers.get("x-cron-secret") !== CRON_SECRET) return reply({ error: "forbidden" }, 403);
     if (body.type === "doc") return reply({ sent: await onDoc(body) });
+    if (body.type === "coparent") return reply({ sent: await onCoparent(body) });
     if (body.type === "like") return reply({ sent: await onLike(body) });
     if (body.type === "done") return reply({ sent: await onDone(body) });
     if (body.type === "tick") return reply({ sent: await tick() });
