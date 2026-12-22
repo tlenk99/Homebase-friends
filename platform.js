@@ -1161,7 +1161,9 @@ function cpPlatform() {
     onMembers: fn => { cpSubs.add(fn); return () => cpSubs.delete(fn); },
     tz: () => (cpInfo && cpInfo.tz) || Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago',
     photoLink, alerts: { status: push.status, on: push.enable, off: push.disable, test: push.test },
-    signOut: () => sb.auth.signOut(), isOffline: () => offline || navigator.onLine === false, isStandalone, demo: DEMO,
+    // Half-written messages stay on the phone, so they go when the person signs out.
+    signOut: () => { try { Object.keys(localStorage).filter(k => /cp-(draft|out)-/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { /* fine */ } return sb.auth.signOut(); },
+    isOffline: () => offline || navigator.onLine === false, isStandalone, demo: DEMO,
   };
   if (member.role === 'kid') return Object.freeze(all);
   return Object.freeze({ ...all,

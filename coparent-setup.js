@@ -139,7 +139,7 @@ function kidSheet(c, kid) {
   const make = b => save(async () => { b.disabled = true; try { codes[kid.id] = { code: await p.makeKidCode(kid.id), at: Date.now() }; paint(); } finally { b.disabled = false; } });
   const paint = () => {
     const x = codes[kid.id], fresh = x && Date.now() - x.at < 864e5 && !(signedIn(c, kid) && !had);
-    if (!fresh) { const b = ui.btn('Make a code', () => make(b), 'main wide'); box.replaceChildren(had ? h('p', { text: `${kid.name} is signed in. A new phone or tablet needs a new code.` }) : null, b); if (!had) box.firstChild.nodeType === 3 && box.firstChild.remove(); return; }
+    if (!fresh) { const b = ui.btn('Make a code', () => make(b), 'main wide'); box.replaceChildren(had ? h('p', { class: 'cp-hint cp-over', text: `${kid.name} is signed in. A new phone or tablet needs a new code.` }) : '', b); return; }
     const at = location.host + location.pathname.replace(/index\.html$/, ''), b = ui.btn('Make a new code', () => make(b), 'text');
     box.replaceChildren(codeBox(x.code, 'Works once, for 24 hours'),
       h('ol', { class: 'cp-steps' }, [`On ${kid.name}’s phone or tablet, open ${at}`, 'Tap “I’m a kid with a code”', 'Type the code'].map(t => h('li', null, h('span', { text: t })))),
@@ -191,18 +191,19 @@ const STEPS = {
       : [ui.row({ icon: 'plus', title: f ? 'Add another child' : 'Add a child', onclick: async () => { if (f && !filled()) { f.error('Add this child’s first name first.'); f.el.querySelector('input').focus(); return; } if (!f || await add()) { if (ui.kids(c).length < 6) open(true); else { f = null; adding.replaceChildren(); paintMore(); } } } })])); };
     root.append(more);
     let first = true;
-    c.live(st => { const kids = ui.kids(c); list.replaceChildren(...kids.map(k => ui.row({ icon: ui.face(k, 48), title: k.name, sub: kidSub(k), right: h('span', { class: 'cp-next' }, ui.ic('edit')), label: `Change ${k.name}`, onclick: () => kidForm(c, k) })));
+    c.live(st => { const kids = ui.kids(c); list.replaceChildren(...kids.map(k => ui.row({ icon: ui.face(k, 42), title: k.name, sub: kidSub(k), right: h('span', { class: 'cp-next' }, ui.ic('edit')), label: `Change ${k.name}`, onclick: () => kidForm(c, k) })));
       if (first && st.loaded.kids) { first = false; if (!kids.length || kept().draft) open(); } paintMore(); }, ['kids']);
     return async () => !filled() || add();
   } },
   nights: { heading: c => `When ${ui.kids(c).length === 1 ? `is ${kidNames(c)}` : 'are they'} with you?`, sub: () => 'Pick the closest fit. It fills in the whole year.', render(root, c) {
     const was = (c.store.state.settings || {}).pattern || null; let now = null;
     if (c.me.bothIn) root.append(ui.note(`${theirName(c)} is here too, so a change waits for their yes.`));
-    const pick = patternPicker(c, was, p => { now = p; });
-    root.append(pick, ui.row({ icon: 'edit', title: 'I’ll put nights in myself', sub: 'Tap days on a calendar instead', onclick: () => go('nights') }));
-    return async () => { if (!now || JSON.stringify(now) === JSON.stringify(was)) return true;
+    const begun = kept().plan, pick = CP.patternPicker && CP.patternPicker({ value: begun || was, onchange: p => { now = p; if (p && JSON.stringify(p) !== JSON.stringify(was)) keep({ plan: p }); } });
+    root.append(pick || '', ui.row({ icon: 'edit', title: 'I’ll put nights in myself', sub: 'No pattern, just pick days on a calendar', onclick: () => go('nights') }));
+    return async () => { if (!now && pick && pick.querySelector('.cps-kind[aria-pressed=true]')) { toast('Some nights are still open. Fill them in, or tap Skip.', { error: true }); return false; }
+      if (!now || JSON.stringify(now) === JSON.stringify(was)) return true;
       const r = C.check('pattern', now); if (!r.ok) { toast(r.error, { error: true }); return false; }
-      return save(() => setPattern(c, now)); };
+      return save(async () => { await setPattern(c, now); keep({ plan: null }); }); };
   } },
   handoff: { heading: () => 'Your usual hand-off', sub: () => 'A time and place. Any day can be different.', render: (root, c) => handoffForm(root, c) },
   invite: { heading: c => `Invite ${theirName(c)}`, sub: () => 'So you both look at the same plan.', render(root, c) {
@@ -221,13 +222,13 @@ const STEPS = {
     root.append(h('p', { text: 'Change any of this later: tap your picture at the top of the Kids tab.' })); return null;
   } },
   hello: { big: true, next: 'Let’s look', noskip: true, heading: c => `Hi, ${c.me.name || 'there'}`, sub: c => `You and ${theirName(c)} now share one plan.`, render(root, c) {
-    root.append(h('p', { text: `The kids’ nights, sports, hand-offs and messages are all in one place. ${theirName(c)} started it, and you can both add to it.` }), ui.key(c),
+    root.append(h('p', { text: `The kids’ nights, sports, hand-offs and messages are all in one place. You can both add to it.` }), ui.key(c),
       h('p', { class: 'cp-under', text: 'Blue is always your home, orange is theirs. Next, check that it looks right.' })); return null;
   } },
-  check: { heading: () => 'Does this look right?', sub: c => `What ${theirName(c)} put in so far.`, render(root, c) {
+  check: { heading: () => 'Does this look right?', sub: () => 'What’s here so far.', render(root, c) {
     const box = h('div'); root.append(box);
     c.live(() => { const kids = ui.kids(c), t = C.today(), out = [];
-      out.push(ui.section('The kids', kids.length && kids.length < 6 ? { text: 'Add', label: 'Add a child', onclick: () => kidForm(c) } : null, kids.length ? kids.map(k => ui.row({ icon: ui.face(k, 48), title: k.name, sub: kidSub(k), right: h('span', { class: 'cp-next' }, ui.ic('edit')), label: `Change ${k.name}`, onclick: () => kidForm(c, k) })) : ui.empty('Nobody is added yet.', ui.btn('Add a child', () => kidForm(c), 'main', 'plus'))));
+      out.push(ui.section('The kids', kids.length && kids.length < 6 ? { text: 'Add', label: 'Add a child', onclick: () => kidForm(c) } : null, kids.length ? kids.map(k => ui.row({ icon: ui.face(k, 42), title: k.name, sub: kidSub(k), right: h('span', { class: 'cp-next' }, ui.ic('edit')), label: `Change ${k.name}`, onclick: () => kidForm(c, k) })) : ui.empty('Nobody is added yet.', ui.btn('Add a child', () => kidForm(c), 'main', 'plus'))));
       const any = C.sideOn(c.store.state, t);
       out.push(ui.section('Nights', null, any ? [ui.key(c), ui.month(c, C.monthOf(t)), h('p', { class: 'cp-under', text: `Something off? Ask for a change. It counts once ${theirName(c)} says yes.` }), ui.btn('Ask for a different schedule', () => go('pattern'))]
         : ui.empty('No nights are set yet. Either of you can suggest a schedule.', ui.btn('Suggest a schedule', () => go('pattern'), 'main'))));
@@ -256,17 +257,6 @@ function handoffForm(root, c) {
   root.append(f.el, h('div', { class: 'cp-seg cp-spots', role: 'group', 'aria-label': 'Common places' }, spots.map(t => h('button', { type: 'button', text: t, onclick: () => { f.set('place', t); store(); } }))));
   return store;
 }
-/** The schedule file's picker when it is there; until then a plain one. onchange(pattern) gets one ready to save. */
-function patternPicker(c, was, onchange) {
-  let v = { kind: was ? was.kind : null, first: 'me', start: C.today() }; const mine = c.me.side || 'a';
-  const box = h('div'), look = h('div'), form = h('div');
-  const paint = () => { if (!v.kind || v.kind === 'custom') return; const p = C.makePattern(v.kind, v.start, v.first === 'me' ? mine : C.other(mine)); onchange(p);
-    look.replaceChildren(h('p', { class: 'cp-hint', text: C.PATTERNS[v.kind].about }), ui.month(c, C.monthOf(C.addDays(v.start, 6)), { sideOn: d => d < v.start ? C.sideOn(c.store.state, d) : C.patternOn({ pattern: p }, d) && p.days[C.daysBetween(p.start, d) % p.days.length] }), h('div', { class: 'cp-under' }, ui.key(c))); };
-  const f = ui.form([{ name: 'first', label: 'Who starts?', type: 'pick', options: [['me', 'You'], ['them', theirName(c)]], onset: x => { v.first = x; paint(); } }, { name: 'start', label: 'Starting', type: 'date', onset: x => { if (x) { v.start = x; paint(); } } }], { first: 'me', start: v.start });
-  form.hidden = true; form.append(f.el);
-  box.append(ui.seg(Object.entries(C.PATTERNS).map(([k, p]) => [k, p.name]), v.kind, k => { v.kind = k; form.hidden = false; paint(); }, 'Schedules'), form, look); return box;
-}
-
 /* ---------- the page that asks them ---------- */
 const flow = (c, kind) => kind === 'kid' ? ['kid'] : kind === 'joined' ? ['hello', 'check', 'mine', 'alerts', 'done']
   : ['kids', 'nights', 'handoff', ...(c.me.bothIn ? [] : ['invite']), 'signin', 'alerts', 'done'];
@@ -333,7 +323,7 @@ function privacySheet(c) {
     say('You don’t see', 'Your parents’ messages and money. That’s grown-up stuff.'), host]
     : [seeBoth(), say('Only parents see', 'Messages, schedule requests, shared costs and gift ideas.'), seeMine(),
       say('A kid with a sign-in sees', 'The nights, sports and appointments, hand-offs and their notes, and the info you keep about the kids, like school, doctor and allergies.'),
-      say('Messages are kept', 'Neither parent can change or erase one after it’s sent. The same goes for paybacks.'), host]) });
+      say('Messages are kept', 'Neither parent can change or erase one after it’s sent. The same goes for paybacks. You can each see which messages the other has seen.'), host]) });
 }
 function helpSheet(c) {
   const list = isKid(c) ? [['How do I add a practice?', 'Open Sports and tap Add. Pick the days it repeats.'], ['It says the wrong house. What do I do?', 'Ask a parent. Only they can change nights.'], ['I got a new phone', 'Ask a parent for a new code.']]
@@ -353,12 +343,12 @@ screen('account', { title: 'Home and account', tab: false, sub: c => c.home.name
     if (await confirm({ title: 'Sign out?', text: kid ? 'You’ll need a new code from a parent to get back in.' : 'You can sign in again any time.', yes: 'Sign out' })) { keep(null); save(() => p.signOut()); } } });
   const alerts = ui.section('Alerts', null, alertsBox(c), alertSwitches(c));
   if (kid) {
-    root.append(ui.row({ icon: ui.face(ui.kids(c).find(k => k.id === c.me.kidId) || c.me, 52), title: c.me.name, sub: 'A parent can change your name or photo' }), alerts,
+    root.append(ui.row({ icon: ui.face(ui.kids(c).find(k => k.id === c.me.kidId) || c.me, 42), title: c.me.name, sub: 'A parent can change your name or photo' }), alerts,
       ui.section('More', null, ui.row({ icon: 'lock', title: 'Who sees what', onclick: () => privacySheet(c) }), ui.row({ icon: HELP, title: 'Help', onclick: () => helpSheet(c) }), out));
     return;
   }
   const other = p.members().find(m => m.role !== 'kid' && m.id !== c.me.id), kids = h('div'), plan = h('div');
-  root.append(ui.row({ icon: ui.face({ id: c.me.id, name: c.me.name, photo: mine.photo }, 52), title: c.me.name || 'You', sub: 'Your name and photo', onclick: () => meSheet(c) }),
+  root.append(ui.row({ icon: ui.face({ id: c.me.id, name: c.me.name, photo: mine.photo }, 42), title: c.me.name || 'You', sub: 'Your name and photo', onclick: () => meSheet(c) }),
     ui.row({ icon: 'home', tone: 'blue', title: c.home.name || 'Your home', sub: 'Home name', onclick: () => homeSheet(c) }),
     other ? ui.row({ icon: ui.face({ id: other.id, name: other.name, photo: other.photo }, 42), title: other.name, sub: 'The other parent, joined' })
       : ui.row({ icon: 'send', tone: 'orange', title: `Invite ${theirName(c)}`, sub: 'Hasn’t joined yet', onclick: () => inviteSheet(c) }),

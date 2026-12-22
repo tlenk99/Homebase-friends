@@ -197,7 +197,7 @@ const session = { user: VIEW === ME ? { id: ME, email: 'alex@demo.homebase', use
 const KID_READS = ['cp_settings', 'cp_kids', 'cp_nights', 'cp_holidays', 'cp_events', 'cp_handoff'];
 const viewer = () => MEMBERS.find(m => m.user_id === VIEW) || {};
 const bothIn = () => MEMBERS.filter(m => m.role !== 'kid').length > 1;
-const mayRead = p => !CO || (p.startsWith('data/users/') ? p.startsWith(`data/users/${VIEW}/`) : viewer().role !== 'kid' || KID_READS.includes(p.split('/')[0]));
+const mayRead = p => !CO || p === `alertprefs/${VIEW}` || (p.startsWith('data/users/') ? p.startsWith(`data/users/${VIEW}/`) : viewer().role !== 'kid' || KID_READS.includes(p.split('/')[0]));
 function startCo() {
   const d = window.HB_COPARENT_DEMO();
   docs.clear(); Object.assign(HOME, { has_pet: false, pets: [], place: '', lat: null, lon: null }, d.home);
@@ -210,6 +210,8 @@ function coWrite(path, data) {
   const no = (message, code = '42501') => { throw { code, message }; };
   const [top, id] = path.split('/'), old = (docs.get(path) || {}).data, kid = viewer().role === 'kid', by = VIEW, at = new Date().toISOString();
   if (top === 'data') { if (!path.startsWith(`data/users/${VIEW}/`)) no('That belongs to someone else.'); return data; }
+  if (top === 'alertprefs') { if (id !== VIEW) no('That belongs to someone else.'); return data; }
+  if (top === 'cp_holidays' && bothIn()) no('Ask the other parent first: they need to say yes.');
   if (top === 'cp_reads' ? id !== VIEW || kid : kid && !['cp_events', 'cp_handoff'].includes(top)) no('Only a parent can change this.');
   if (top === 'cp_events') {
     const mine = x => !x || x.kid === viewer().kid_id;
@@ -235,7 +237,9 @@ function coAnswer(id, yes) {
   if (!s) throw { code: 'P0002', message: 'That request is gone.' };
   if (s.by === VIEW) throw { code: '42501', message: 'The other parent has to answer this one.' };
   if (s.status !== 'asked') throw { code: 'P0001', message: 'This request was already answered.' };
-  if (yes && s.kind === 'pattern') put('cp_settings/main', { ...(docs.get('cp_settings/main') || {}).data, pattern: s.pattern });
+  const set = (docs.get('cp_settings/main') || {}).data || {};
+  if (yes && s.kind === 'pattern') put('cp_settings/main', { ...set, pattern: s.pattern, past: [...(set.past || []), ...(set.pattern ? [set.pattern] : [])].filter(p => p.start < s.pattern.start) });
+  else if (yes && s.kind === 'holiday') { if (s.holiday.doc) put('cp_holidays/' + s.holiday.id, s.holiday.doc); else docs.delete('cp_holidays/' + s.holiday.id); }
   else if (yes) for (const [d, side] of Object.entries(s.nights)) put('cp_nights/' + d, { side, why: 'swap', by: s.by });
   put('cp_swaps/' + id, { ...s, status: yes ? 'yes' : 'no', answeredBy: VIEW, answeredAt: new Date().toISOString() });
   return yes ? 'yes' : 'no';

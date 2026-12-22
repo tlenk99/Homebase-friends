@@ -28,6 +28,7 @@ Dates are `YYYY-MM-DD`, times `HH:MM` (24 h), money whole cents, `by` a user id,
 | `data/users/<uid>/cp_work/<id>` | `{title?, date, start, end, repeat?:{days:[0-6], every:1-4 weeks, until}, skip?:[date], note?}`; any start and end; end earlier than start means past midnight | own only | own only |
 | `data/users/<uid>/cp_plans/<id>` | `{title, date, time?, end?, place?, note?}` | own only | own only |
 | `data/users/<uid>/cp_bills/<id>` | `{title, cents, due:date, repeat?:'week'|'2week'|'month'|'year', autopay?, paid?:{date:true}}` | own only | own only |
+| `data/users/<uid>/cp_setup/main` | what this person has done in first-time setup | own only | own only |
 
 Private rows already belong to one person through `can_touch` (`data/users/<id>/…`).
 

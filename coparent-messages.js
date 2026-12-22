@@ -88,7 +88,7 @@ screen('messages', { title: 'Messages', who: 'parent', icon: ICON, badge: c => c
     const list = h('div', { class: 'cp-thread', role: 'list', 'aria-label': `Messages with ${name}` }), said = h('p', { class: 'cp-unseen', 'aria-live': 'polite' }), rest = h('div');
     const older = h('button', { type: 'button', class: 'cp-btn text wide', text: 'Show earlier messages', hidden: true, onclick: () => more() });
     root.append(older, list, rest, said);
-    const toEnd = () => window.scrollTo(0, page.scrollHeight);
+    const toEnd = () => { if (list.querySelector('.cp-msg')) window.scrollTo(0, page.scrollHeight); };
     const atEnd = () => window.scrollY + window.innerHeight >= page.scrollHeight - 90;
 
     /* the writing box */

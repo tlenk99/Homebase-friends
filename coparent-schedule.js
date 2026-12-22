@@ -46,7 +46,7 @@ function eventRow(c, e, onDay) {
 }
 function handoffRow(c, x, onDay) {
   const C = c.core, kid = c.me.role === 'kid', name = c.sideName(x.to);
-  return ui.row({ icon: 'car', tone: 'orange', title: kid ? `You go to ${name}` : x.to === c.me.side ? 'You pick up' : `${name} picks up`,
+  return ui.row({ icon: 'car', tone: 'orange', title: kid ? `You go to ${name}’s` : x.to === c.me.side ? 'You pick up' : `${name} picks up`,
     sub: [onDay ? (x.time ? cap(C.sayTime(x.time)) : '') : C.relDay(x.date) + (x.time ? ' at ' + C.sayTime(x.time) : ''), x.place].filter(Boolean).join(', '), onclick: () => go('handoff', { date: x.date }) });
 }
 const ASKS = { pattern: 'a new schedule', holiday: 'a holiday change', swap: 'a swap' };
@@ -199,7 +199,7 @@ screen('nights', { title: 'Change nights', who: 'parent', tab: false, icon: CAL,
       if (draft.brush === undefined) { const at = C.isDate(params.date) ? cur(params.date) : null; draft.brush = at ? C.other(at) : mySide(c); }
       const single = Object.keys(s.nights).length, erase = hasPattern(s) ? 'Usual' : !bothIn(c) && single ? 'Clear' : null;
       if (draft.brush === null && !erase) draft.brush = mySide(c);
-      info = h('div'); bar = h('div', { class: 'cps-savebar', hidden: true }); said = h('p', { class: 'cp-hint cps-said', role: 'status' });
+      info = h('div', { class: 'cps-info' }); bar = h('div', { class: 'cps-savebar', hidden: true }); said = h('p', { class: 'cp-hint cps-said', role: 'status' });
       brushBox = brushes(c, draft.brush, v => { draft.brush = v; said.textContent = ''; }, erase);
       const calBox = h('div');
       redraw(box, brushBox, hasPattern(s) ? h('div', { class: 'cps-from' }, h('span', { class: 'cp-lab', text: 'Start from' }), ui.seg([['now', 'The schedule now'], ['blank', 'Empty']], draft.mode, v => { draft.mode = v; if (v === 'now') for (const [d, x] of Object.entries(draft.nights)) put(d, x); paint(); }, 'Start from')) : null, calBox, said, info, bar);
@@ -310,7 +310,7 @@ screen('pattern', { title: 'Repeating schedule', who: 'parent', tab: false, icon
       const bar = h('div', { class: 'cps-savebar', hidden: true }), ask = waiting(c, 'pattern'); let now = null, ho = oldHo;
       const newPlan = () => now && !(old && old.days === now.days && (old.start === now.start) && old.kind === now.kind), newHo = () => (ho.time || null) !== (oldHo.time || null) || (ho.place || null) !== (oldHo.place || null);
       const send = async () => {
-        const saveHo = async () => { if (newHo()) await c.store.saveSettings({ handoff: ho }); }, leave = () => { if (given) clearDraft(); back(); };
+        const saveHo = async () => { if (newHo()) await c.store.saveSettings({ handoff: ho }); }, leave = () => { if (given) { clearDraft(); go('schedule'); } else back(); };
         if (newPlan() && bothIn(c)) {
           const look = C.previewPattern(c.store.state, now, now.start > C.today() ? now.start : C.today());
           return askSheet(c, { title: 'Ask for this schedule', about: [h('p', { text: `${patternName(c, now)}, from ${C.fmtDay(now.start, C.today())}.` }), tally(c, look.before, look.count), h('p', { class: 'cp-hint', text: `In the first four weeks${newHo() ? '. The hand-off time and place save right away.' : ''}` })], send: async note => { await saveHo(); await c.store.setPattern(now, note); }, done: leave });
@@ -436,7 +436,7 @@ screen('holidays', { title: 'Holidays and breaks', who: 'parent', tab: false, ic
     const pill = side => h('span', { class: 'cps-pill ' + (side === 'split' ? 'both' : ui.tone(side)), text: side === 'split' ? 'Split' : ui.who(side) });
     const line = x => { const first = C.holidaySide(x, x.next.from), name = s => s === c.me.side ? 'you' : c.sideName(s);
       const how = x.side === 'split' ? `${name(first)} first, then ${name(C.other(first))}` : x.side === 'alternate' ? `${name(C.other(first))} next year` : '';
-      const r = ui.row({ icon: 'star', tone: 'yellow', title: x.name, sub: [C.fmtRange(x.next.from, x.next.to) + (x.next.from.slice(0, 4) !== C.today().slice(0, 4) ? ', ' + x.next.from.slice(0, 4) : ''), how].filter(Boolean).join('. '), right: pill(x.side === 'split' ? 'split' : first), onclick: () => holidaySheet(c, x) }); return r; };
+      const r = ui.row({ icon: 'star', tone: 'yellow', title: x.name, sub: [C.fmtRange(x.next.from, x.next.to) + (x.next.from.slice(0, 4) !== C.today().slice(0, 4) ? ', ' + x.next.from.slice(0, 4) : ''), cap(how)].filter(Boolean).join('. '), right: pill(x.side === 'split' ? 'split' : first), onclick: () => holidaySheet(c, x) }); return r; };
     const paint = () => {
       const st = c.store.state; if (!st.ready) return;
       const all = allHolidays(c), t = C.today(), soon = all.filter(x => x.next.to >= t), gone = all.filter(x => x.next.to < t).reverse(), both = bothIn(c), asks = waiting(c, 'holiday'), year = +t.slice(0, 4);

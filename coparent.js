@@ -228,7 +228,8 @@ function paintNotice() {
 /* ---------- starting ---------- */
 function start(o) {
   const both = () => o.platform.members().filter(m => m.role !== 'kid').length > 1;
-  o.me.bothIn = both();
+  const joined = () => Object.fromEntries(o.platform.members().filter(m => m.role !== 'kid' && m.side).map(m => [m.side, m.name]));
+  o.me.bothIn = both(); o.me.names = joined();
   // One live store for every screen (coparent-core.js): ctx.store.state to read, its actions to change things. ctx.core has the date, night and money helpers.
   const store = window.CP.store(o.db, o.me, { answer: o.platform.answer, isOffline: o.platform.isOffline });
   ctx = { ...o, core: window.CP, store,
@@ -265,9 +266,10 @@ function start(o) {
   topEl = h('header', { class: 'cp-top' }, h('div', { class: 'cp-top-row' }, backEl, whenEl, titleEl, addEl, meEl), subEl);
   app = h('div', { class: 'cp-app', id: 'cp' }, skyEl, topEl, noticeEl, stage, tabsEl);
   document.body.append(app, toastEl);
+  if (window.ResizeObserver) new ResizeObserver(() => { skyEl.style.height = topEl.offsetHeight + 58 + 'px'; }).observe(topEl);   // long titles and big text get more sky
   window.addEventListener('popstate', onPop);
   window.addEventListener('offline', paintNotice); window.addEventListener('online', () => { failed = false; paintNotice(); setTimeout(paintNotice, 3000); });
-  o.platform.onMembers(info => { ctx.home.name = info.name; ctx.home.tz = info.tz; o.me.bothIn = both(); store.setMe({ bothIn: o.me.bothIn }); if (!sheets.length && !typing()) refresh(); });
+  o.platform.onMembers(info => { ctx.home.name = info.name; ctx.home.tz = info.tz; o.me.bothIn = both(); store.setMe({ bothIn: o.me.bothIn, names: o.me.names = joined() }); if (!sheets.length && !typing()) refresh(); });
   store.on('change', (st, keys) => {
     failed = Object.keys(st.errors).length > 0; paintNotice(); if (!route) return;
     if (keys.includes('settings')) { const names = JSON.stringify(settings.names); settings = st.settings || {}; if (JSON.stringify(settings.names) !== names && !sheets.length && !typing()) refresh(); }
@@ -292,17 +294,18 @@ function setup() {
   actions: [{ text: 'Done', kind: 'main' }], onClose: () => ctx.platform.setupDone() });
 }
 function inviteBox() {
-  const out = h('p', { role: 'status' }), p = ctx.platform;
+  const out = h('div', { role: 'status', class: 'cp-invite' }), p = ctx.platform;
   const b = h('button', { type: 'button', class: 'cp-btn', text: 'Make an invite code', onclick: async () => {
     b.disabled = true;
     try {
       const code = await p.inviteCode(), text = `Join me on Homebase for the kids' schedule. Open ${p.inviteLink(code)} or tap "Join with a code". Code: ${code}`;
-      out.replaceChildren('Code: ', h('strong', { text: code }), '. It works once and lasts 7 days. ',
-        h('button', { type: 'button', class: 'cp-btn', text: navigator.share ? 'Send it' : 'Copy it', onclick: async () => {
+      out.replaceChildren(h('div', { class: 'cp-code' }, h('strong', { text: code, 'aria-label': [...code].join(' ') }), h('span', { text: 'Works once, for 7 days' })),
+        h('button', { type: 'button', class: 'cp-btn main wide', text: navigator.share ? 'Send it' : 'Copy the invite', onclick: async () => {
           try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied'); } } catch (e) { if (!e || e.name !== 'AbortError') fail(e); } } }));
+      b.lastChild.textContent = 'Make a new code';
     } catch (e) { fail(e); }
     b.disabled = false; } });
-  return h('div', null, b, out);
+  return h('div', null, out, b);
 }
 
 const API = { screen, go, back, refresh, paintTabs, paintTop, sheet, confirm, toast, save, fail, h, esc, icon, field, start, setup, inviteBox, ctx: null };

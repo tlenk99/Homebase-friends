@@ -106,8 +106,10 @@ screen('kids', { title: 'Kids', who: 'parent', hero: 'tall', icon: ICON, heading
       const all = upcoming(c, 7), first = all.filter(e => e.date === today), later = all.filter(e => e.date !== today).slice(0, Math.max(0, 4 - first.length)), ho = next(c), soon = ho && C.daysBetween(today, ho.date) <= 6;
       first.slice(0, first.length > 5 ? 4 : 5).forEach(e => out.push(eventRow(c, e, { kid: many })));
       if (first.length > 5) out.push(ui.row({ icon: 'plan', title: `${first.length - 4} more today`, sub: 'See the whole day', onclick: () => go('schedule') }));
-      if (soon) out.push(handoffRow(c, ho));
-      later.forEach(e => out.push(eventRow(c, e, { day: true, kid: many })));
+      // up front when it's close enough to pack for, otherwise in its place by date
+      const near = soon && C.daysBetween(today, ho.date) <= 3, before = !soon || near ? 0 : later.filter(e => e.date < ho.date).length, rows = later.map(e => eventRow(c, e, { day: true, kid: many }));
+      if (soon) rows.splice(before, 0, handoffRow(c, ho));
+      out.push(...rows);
       if (st.loaded.events && !all.length) out.push(h('p', { class: 'kd-quiet' }, soon ? 'Nothing else planned this week.' : 'Nothing planned this week.'));
       if (sideNow(c)) out.push(ui.section('Next 7 nights', { text: 'Schedule', onclick: () => go('schedule') }, ui.week(c, today, 7), h('div', { class: 'kd-key' }, ui.key(c))));
       out.push(ui.section(many ? 'About the kids' : `About ${kids[0].name}`, kids.length < 6 ? { text: 'Add a kid', onclick: () => openKid() } : null,
@@ -259,7 +261,7 @@ function openKid(id) {
       const at = await store().saveKid({ ...v, ...(k ? { id } : {}), sizes: { shoe, top, bottom } });
       if (k) toast('Saved'); else toast(`Added ${v.name}`, /^#kids?\b/.test(location.hash) ? { action: { text: 'Open their page', run: () => go('kid', { id: at }) } } : {}); },
     remove: k ? { text: `Delete ${k.name}`, ask: `Delete ${k.name}?`, yes: 'Delete for good', done: `Deleted ${k.name}`,
-      more: `This removes their page${things.length || gifts.length ? ' and ' + c.core.listWords([things.length && plural(things.length, 'thing') + ' on the schedule', gifts.length && plural(gifts.length, 'gift idea')].filter(Boolean)) : ''} for both parents${signedIn(c, id) ? ', and signs their phone out' : ''}. You can’t undo this.`,
+      more: `This removes ${c.core.listWords(['their page', things.length && plural(things.length, 'thing') + ' on the schedule', gifts.length && plural(gifts.length, 'gift idea')].filter(Boolean))} for both parents${signedIn(c, id) ? ', and signs their phone out' : ''}. You can’t undo this.`,
       run: async () => { for (const e of things) if (store().state.events.some(x => x.id === e.id)) await store().removeEvent(e.id); for (const g of gifts) if (store().state.gifts.some(x => x.id === g.id)) await store().removeGift(g.id);
         await store().removeKid(id); if (k.photo) c.platform.photoRemove(k.photo).catch(() => {}); } } : null });
   s.done.then(r => { if (r === 'removed' && /^#kid\b/.test(location.hash)) go('kids'); });
