@@ -8,7 +8,7 @@ This is a separate copy of the original Homebase, with its own site, its own dat
 
 ## How people use it
 - Open the site, tap **Start a new home**, make an account and set up the home: name, city for weather, and an optional pet.
-- Invite your partner with the 6-character code (or the invite link). They tap **Join my partner with a code**.
+- Invite your partner with the 6-character code (or the invite link). They tap **Join with a code**.
 - Each home's data is kept to its own members by row-level security. The host can still make a password reset code for any account (see Host below).
 - **Forgot password:** anyone in your home makes a reset code from the people button in the top corner. The host can make one for anyone.
 

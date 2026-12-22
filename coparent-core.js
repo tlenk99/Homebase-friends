@@ -68,7 +68,7 @@ const other = side => side === 'a' ? 'b' : side === 'b' ? 'a' : null;
 /** A parent's name, or "You" for the person looking (pass { plain: true } for the name itself). */
 function nameOf(st, side, { plain } = {}) {
   if (!plain && st.me && st.me.role !== 'kid' && st.me.side === side) return 'You';
-  const n = st.settings && st.settings.names && st.settings.names[side];
+  const n = (st.names && st.names[side]) || (st.settings && st.settings.names && st.settings.names[side]);   // their own name first
   return n || (side === 'a' ? 'Parent 1' : 'Parent 2');
 }
 const kidName = (st, id) => { const k = (st.kids || []).find(x => x.id === id); return k ? k.name : ''; };
@@ -257,8 +257,13 @@ function dates(x, from, to) {
 }
 const byTime = (x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0) || ((x.time || '') < (y.time || '') ? -1 : (x.time || '') > (y.time || '') ? 1 : 0);
 const spread = (list, from, to, more = () => ({})) => (list || []).flatMap(x => dates(x, from, to).map(date => ({ ...x, first: x.date, date, ...more(x, date) }))).sort(byTime);
-/** cp_events or cp_plans over a range. Each one keeps its row, with `date` the day it lands on and `first` the row's own date. */
+/** cp_events over a range. Each one keeps its row, with `date` the day it lands on and `first` the row's own date. */
 const expandEvents = (list, from, to) => spread(list, from, to);
+/** Plans over a range, like events, with overnight and endDate. A plan that ends earlier than it starts ends the next morning. */
+const expandPlans = (list, from, to) => spread(list, from, to, (x, date) => {
+  const overnight = !!(x.time && x.end && x.end < x.time);
+  return { overnight, endDate: overnight ? addDays(date, 1) : date };
+});
 /** Shifts over a range: adds time, endDate, overnight and minutes. The same start and end is a full 24 hours. */
 const expandWork = (list, from, to) => spread(list, from, to, (x, date) => {
   const overnight = x.end <= x.start;
@@ -299,17 +304,16 @@ function overlapText(x, y) {
 /** What clashes among one day's items. Only things that are the viewer's own to do count. */
 function overlaps(items) {
   const own = items.filter(x => x.mine && x.time && x.type !== 'bill' && x.type !== 'handoff').map(x => ({ x, ...span(x) })).sort((p, q) => p.s - q.s), out = [];
-  own.forEach((p, i) => own.slice(i + 1).forEach(q => { if (q.s < p.e) out.push({ a: p.x.key, b: q.x.key, text: overlapText(p.x, q.x) }); }));
+  own.forEach((p, i) => own.slice(i + 1).forEach(q => { if (q.s < p.e && !(p.x.carry && q.x.carry)) out.push({ a: p.x.key, b: q.x.key, text: overlapText(p.x, q.x) }); }));
   return out;
 }
 /** Everything on one day for the person looking: { date, night, handoff, items, overlaps }.
  *  Items have type ('event'|'work'|'plan'|'bill'|'handoff'), key, title, time?, end?, mine, and clash (true when something overlaps).
- *  A night shift from the day before shows up again with carry: true. */
+ *  A night shift or late plan from the day before shows up again with carry: true. */
 function agenda(st, date, on = today()) {
   const ev = expandEvents(st.events, date, date).map(e => ({ ...e, type: 'event', mine: isMine(st, e) }));
-  const wk = expandWork(st.work, addDays(date, -1), date).filter(w => w.date === date || (w.overnight && w.end !== '00:00'))
-    .map(w => ({ ...w, type: 'work', title: w.title || 'Work', mine: true, carry: w.date !== date }));
-  const pl = expandEvents(st.plans, date, date).map(p => ({ ...p, type: 'plan', mine: true }));
+  const own = (list, type) => list.filter(x => x.date === date || (x.overnight && x.end !== '00:00')).map(x => ({ ...x, type, title: x.title || 'Work', mine: true, carry: x.date !== date }));
+  const wk = own(expandWork(st.work, addDays(date, -1), date), 'work'), pl = own(expandPlans(st.plans, addDays(date, -1), date), 'plan');
   const bl = expandBills(st.bills, date, date, on).map(b => ({ ...b, type: 'bill', mine: true }));
   const h = handoffOn(st, date), ho = h ? [{ ...h, type: 'handoff', id: date, title: 'Hand-off', mine: true }] : [];
   const items = [...ev, ...wk, ...pl, ...bl, ...ho].map(x => ({ ...x, key: `${x.type}:${x.id}:${x.date}` }));
@@ -384,11 +388,12 @@ function form(input) {
   return f;
 }
 const SIDES = ['a', 'b'];
-function checkTimes(f, what) {
+function checkTimes(f, what, overnight) {
   f.time('time'); f.time('end');
   const { time, end } = f.doc;
   if (end && !f.has(f.x.time)) f.bad('time', 'Add a start time too.');
-  if (time && end && end <= time) f.bad('end', `This ${what} ends before it starts. Check the times.`);
+  if (overnight && time && end === time) f.bad('end', `This ${what} starts and ends at the same time. Check the times.`);
+  else if (!overnight && time && end && end <= time) f.bad('end', `This ${what} ends before it starts. Check the times.`);
 }
 /** Weekly repeats. Moves the first date on to a day that is really in the repeat. */
 function checkRepeat(f, withEvery) {
@@ -501,7 +506,7 @@ const CHECKS = {
     checkRepeat(f, true); checkSkip(f); f.text('note', null, 500);
     return f.done();
   },
-  plan(x) { const f = form(x); f.text('title', 'Give it a name, like Dinner with Sam.'); f.date('date', 'Pick a day.'); checkTimes(f, 'plan'); f.text('place'); f.text('note', null, 1000); return f.done(); },
+  plan(x) { const f = form(x); f.text('title', 'Give it a name, like Dinner with Sam.'); f.date('date', 'Pick a day.'); checkTimes(f, 'plan', true); f.text('place'); checkRepeat(f); checkSkip(f); f.text('note', null, 1000); return f.done(); },
   bill(x) {
     const f = form(x);
     f.text('title', 'What is the bill for?', 60); f.cents(); f.date('due', 'When is it due?');
@@ -561,7 +566,8 @@ const refuse = msg => { throw oops('not_allowed', msg, { friendly: true }); };
 const quiet = t => { if (t && t.unref) t.unref(); return t; };
 
 /** Live data and actions for one person.
- *  me = { id, role: 'parent'|'kid', side, kidId (or kid_id), bothIn }. bothIn: are both parents in this home? Pass it, and keep it
+ *  me = { id, role: 'parent'|'kid', side, kidId (or kid_id), bothIn, names }. names: { a?, b? }, what the people who joined
+ *  call themselves; a missing one comes from the settings. bothIn: are both parents in this home? Pass it, and keep it
  *  right with setMe; left out, only side b is taken to have company.
  *  opts = { answer(id, yes), isOffline(), now() }: pass platform.answer and platform.isOffline; all are optional in the app.
  *  store.on('change', (state, keys) => …), store.on('error', ({ where, error }) => …). Both give back a function that stops listening. */
@@ -574,13 +580,13 @@ function store(db, me, opts = {}) {
     const { error } = await hb().client.rpc('cp_answer', { p_id: id, p_yes: yes });
     if (error) throw error;
   });
-  const setSelf = p => { me = { ...me, ...p }; me.role = me.role || 'parent'; me.kidId = me.kidId || me.kid_id || null; if (me.bothIn == null) me.bothIn = me.side === 'b'; };
+  const setSelf = p => { me = { ...me, ...p, names: { ...me.names, ...(p.names || {}) } }; me.role = me.role || 'parent'; me.kidId = me.kidId || me.kid_id || null; if (me.bothIn == null) me.bothIn = me.side === 'b'; };
   setSelf({});
 
   const raw = {}, held = new Map(), subs = {}, timers = {}, waits = {}, first = {}, listeners = { change: new Set(), error: new Set() };
   const keys = Object.keys(COLLS).filter(k => can(me, k));
   let dead = false;
-  let state = { me, settings: null, ready: false, offline: isOffline(), loaded: {}, errors: {} };
+  let state = { me, names: me.names, settings: null, ready: false, offline: isOffline(), loaded: {}, errors: {} };
   for (const k of Object.keys(COLLS)) if (k !== 'settings') state[k] = BY_ID.includes(k) ? {} : [];
 
   const emit = (type, ...args) => { for (const fn of [...listeners[type]]) { try { fn(...args); } catch (e) { console.error(e); } } };
@@ -603,7 +609,7 @@ function store(db, me, opts = {}) {
     return [...m].map(([id, d]) => ({ ...d, id })).sort(SORT[k] || ((x, y) => (x.name || x.title || '') < (y.name || y.title || '') ? -1 : 1));
   }
   function refresh(ks) {
-    const next = { ...state, me, offline: isOffline(), ready: keys.every(k => first[k]) };
+    const next = { ...state, me, names: me.names, offline: isOffline(), ready: keys.every(k => first[k]) };
     for (const k of ks) next[k] = build(k);
     state = next; emit('change', state, ks);
   }
@@ -677,6 +683,53 @@ function store(db, me, opts = {}) {
     if (old) kidOnly(old.kid); if (kid) kidOnly(kid);
     return { kid, ...mine(old) };
   });
+  const saveWork = saver('work', 'work'), savePlan = saver('plans', 'plan');
+
+  /* "This day and later" for something that repeats: the old row ends the day before and a new one takes over.
+     Both give back { type, id, old, was, added }: `id` is the row that now holds `date`, `old` and `was` the row
+     before and what was in it, `added` the new row's id or null. Hand the whole thing to undoFrom to put it back. */
+  const SERIES = { event: ['events', saveEvent], work: ['work', saveWork], plan: ['plans', savePlan] };
+  const bare = ({ id, ...doc }) => doc;
+  function series(type, id, date) {
+    if (!SERIES[type]) stop("That can't be changed this way.");
+    const [k, save] = SERIES[type]; may(k);
+    const x = find(k, id); if (type === 'event') kidOnly(x.kid);
+    if (!isDate(date) || !dates(x, date, date).length) stop("It doesn't happen on that day.");
+    return { k, save, x, was: bare(x), whole: dates(x, x.date, date)[0] === date };
+  }
+  const endBefore = (k, id, date) => coll(k).doc(id).update({ repeat: { until: addDays(date, -1) } });
+  async function changeFrom(type, id, date, changes = {}) {
+    const { k, save, x, was, whole } = series(type, id, date), given = bare(changes || {});
+    if (whole) { await save({ ...given, id }); return { type, id, old: id, was, added: null }; }
+    // A form may hand back the row's own first day; that isn't a move.
+    if (given.date && given.date < date && given.date !== x.date) stop("The change can't start before the day you picked.");
+    const start = given.date > date ? given.date : date, repeat = given.repeat === undefined ? x.repeat : given.repeat && { ...x.repeat, ...given.repeat };
+    const next = { ...was, ...given, repeat, date: start, skip: (given.skip || x.skip || []).filter(d => d >= start) };
+    if (repeat && (repeat.days || []).length) {                   // the first real day, in the same every-other-week rhythm
+      next.date = dates({ date: start, repeat }, start, addDays(start, 7 * (repeat.every || 1) + 6))[0];
+      if (!next.date) stop('It would end before it ever happens. Check the days and the last date.');
+    }
+    const added = await save(next);
+    try { await endBefore(k, id, date); }
+    catch (e) {                                                   // half done would show it twice, so take the new one out again
+      try { await coll(k).doc(added).delete(); }
+      catch (e2) { const err = friendly(e, isOffline()); throw oops(err.code, `This was only half saved, so it may show twice. ${err.message}`, { detail: err.detail, added, friendly: true }); }
+      throw e;
+    }
+    return { type, id: added, old: id, was, added };
+  }
+  async function endFrom(type, id, date) {
+    const { k, was, whole } = series(type, id, date);
+    if (whole) await coll(k).doc(id).delete(); else await endBefore(k, id, date);
+    return { type, id, old: id, was, added: null };
+  }
+  /** Put back what changeFrom or endFrom did. Safe to try again if it fails. */
+  async function undoFrom(r) {
+    if (!r || !SERIES[r.type] || !r.was || !r.old) stop("There's nothing to undo.");
+    const k = SERIES[r.type][0]; may(k); loaded(k); if (r.type === 'event') kidOnly(r.was.kid);
+    await coll(k).doc(r.old).set(r.was);
+    if (r.added) await coll(k).doc(r.added).delete();
+  }
   const saveKid = async input => {
     parent(); loaded('kids');
     if (!(input && input.id) && state.kids.length >= 6) stop('A home can have up to six kids.');
@@ -824,7 +877,15 @@ function store(db, me, opts = {}) {
     if (doc.handoff) doc.handoff = emptied(input.handoff, doc.handoff);
     await patch('settings', 'main', doc);
   }
-  async function claimGift(id, yes = true) { parent(); const { claimedBy, ...g } = find('gifts', id); await put('gifts', id, good('gift', { ...g, ...(yes ? { claimedBy: me.side } : {}) })); }
+  /** Say you're getting a gift, or (yes: false) that you aren't after all. */
+  async function claimGift(id, yes = true) {
+    parent(); find('gifts', id);
+    const ref = coll('gifts').doc(id), row = await ref.get();      // the row as it is right now, not as it was when the list was drawn
+    if (!row.exists) stop("That isn't there any more.");
+    const has = row.data().claimedBy || null;
+    if (has && has !== me.side) stop(`${nameOf(state, has)} is already getting that one.`);
+    if (has !== (yes ? me.side : null)) await ref.update({ claimedBy: yes ? me.side : null });
+  }
   async function sendMessage(text) {
     parent();
     // The database sets the real time. Until it answers, a phone with a slow clock must not file this above older messages.
@@ -834,8 +895,8 @@ function store(db, me, opts = {}) {
 
   const actions = {
     saveEvent, skipEventOnce: skipper('events'), removeEvent: remover('events', x => kidOnly(x.kid)),
-    saveWork: saver('work', 'work'), skipWorkOnce: skipper('work'), removeWork: remover('work'),
-    savePlan: saver('plans', 'plan'), removePlan: remover('plans'),
+    saveWork, skipWorkOnce: skipper('work'), removeWork: remover('work'),
+    savePlan, skipPlanOnce: skipper('plans'), removePlan: remover('plans'), changeFrom, endFrom, undoFrom,
     saveBill: saver('bills', 'bill'), removeBill: remover('bills'), markBillPaid,
     setNight: (date, side, note) => setNights({ [date]: side }, note), setNights, setPattern, askSwap, cancelSwap, answerSwap,
     sendMessage, markRead, packItem, addPackItem, saveHandoff,
@@ -862,7 +923,7 @@ const CP = {
   fmtDay, fmtMonth, fmtRange, fmtTime, sayTime, relDay, untilText, fmtWhen, listWords,
   other, nameOf, kidName,
   PATTERNS, makePattern, patternOn, changePattern, holidaySide, holidayOn, nightOn, sideOn, sideAt, range, handoffOn, nextHandoff, stretch, count, countMonth, countYear, rail, previewSwap, previewPattern, previewHoliday, previewRequest, requestText, nightsWord,
-  dates, expandEvents, expandWork, billDates, expandBills, billsMonth, agenda, agendaRange, freeNights, freeEvenings,
+  dates, expandEvents, expandPlans, expandWork, billDates, expandBills, billsMonth, agenda, agendaRange, freeNights, freeEvenings,
   toCents, fmtMoney, split, balance, balanceText,
   check, can, unread, toAnswer, packList, store,
 };

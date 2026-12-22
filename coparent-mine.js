@@ -48,14 +48,33 @@ function shiftRow(st, w) {
   const sub = [w.title, w.overnight ? (w.start === w.end ? 'ends the next day' : w.end === '00:00' ? '' : `ends the next ${w.end <= '12:00' ? 'morning' : 'day'}`) : '', who && who + (r === 0 ? ' tonight' : ' that night')].filter(Boolean).join(', ');
   return line({ title: shiftName(w), sub: B.cap(sub), label: null, onclick: () => tapShift(w) }, shiftClashes(st, w), w.date);
 }
-async function tapShift(w) {
-  const row = cx().store.state.work.find(x => x.id === w.id); if (!row) return gone();
-  if (!row.repeat) return openWork({ id: w.id });
+const TYPE = { work: 'work', plans: 'plan' };
+/** A tap on a shift or plan: straight to its form, or first which days when it repeats. */
+async function tapOne(k, w, title, open, off) {
+  const row = cx().store.state[k].find(x => x.id === w.id), S = cx().store; if (!row) return gone();
+  if (!row.repeat) return open({ id: w.id });
   const C = cx().core, day = C.fmtDay(w.date);
-  const a = await B.choose(shiftName(w), [['one', `Change just ${day}`], ['skip', `Not working ${day}`], ['all', 'Change all of them']], `${B.repeatText(row.repeat)}. ${B.untilWords(row.repeat)}.`);
-  if (a === 'skip') save(() => cx().store.skipWorkOnce(w.id, w.date), `${day} is off`, () => B.unskip('work', w.id, w.date));
-  else if (a) openWork({ id: w.id, date: w.date, which: a });
+  const a = await B.choose(title, [['skip', off + day], ...B.scopes(row, w.date).map(([v, t]) => [v, 'Change ' + t.charAt(0).toLowerCase() + t.slice(1)])], `${B.repeatText(row.repeat)}. ${B.untilWords(row.repeat)}.`);
+  if (a === 'skip') save(() => S[k === 'work' ? 'skipWorkOnce' : 'skipPlanOnce'](w.id, w.date), `${day} is off`, () => B.unskip(k, w.id, w.date));
+  else if (a) open({ id: w.id, date: w.date, which: a });
 }
+const tapShift = w => tapOne('work', w, shiftName(w), openWork, 'Not working ');
+/** The delete button for the days that were chosen. */
+function removal(k, old, date, which, words) {
+  const S = cx().store, [skip, all, back] = k === 'work' ? ['skipWorkOnce', 'removeWork', 'saveWork'] : ['skipPlanOnce', 'removePlan', 'savePlan']; let ended;
+  if (which === 'one') return { text: words[0], done: 'That day is off', run: () => S[skip](old.id, date), undo: () => B.unskip(k, old.id, date) };
+  if (which === 'later') return { text: words[1], done: 'Stopped from that day on', run: async () => { ended = await S.endFrom(TYPE[k], old.id, date); }, undo: () => S.undoFrom(ended) };
+  return { text: old.repeat ? 'Delete all of them' : 'Delete', ask: old.repeat ? words[2] : null, more: 'Past ones go too.', run: () => S[all](old.id), undo: () => S[back](B.bare(old)) };
+}
+/** Saves a changed shift or plan for the days that were chosen, with Undo. */
+async function saveScope(k, old, date, which, v) {
+  const S = cx().store;
+  if (which === 'one') { const { repeats, repeat, every, until, skip, ...doc } = v, r = await B.splitOne(k, old, date, B.bare(doc)); return toast('Saved for that day', { undo: r.undo }); }
+  if (which === 'later') { const r = await S.changeFrom(TYPE[k], old.id, date, B.readRepeat(v)); return toast('Saved from that day on', { undo: () => S.undoFrom(r) }); }
+  const put = S[k === 'work' ? 'saveWork' : 'savePlan'];
+  await put(B.readRepeat(v)); toast('Saved', { undo: () => put({ title: null, time: null, end: null, place: null, note: null, repeat: null, skip: null, ...old }) });
+}
+const scopeTitle = (old, date, which, plain) => !old.repeat ? plain : which === 'one' ? `Change ${cx().core.fmtDay(date)}` : which === 'later' ? `Change from ${cx().core.fmtDay(date)} on` : 'Change all of them';
 const EVERY = [[1, 'Every week'], [2, 'Every 2 weeks'], [3, 'Every 3 weeks'], [4, 'Every 4 weeks']];
 /** Hours typed before, newest first, so a usual shift is one tap. */
 function usedHours(st) { const m = new Map(); for (const w of [...st.work].reverse()) m.set(w.start + w.end, m.get(w.start + w.end) || w); return [...m.values()].slice(0, 4); }
@@ -66,20 +85,16 @@ async function openWork(o = {}) {
   if (!o.id) return addWork(o);
   const old = st.work.find(w => w.id === o.id); if (!old) return gone();
   const date = o.date || old.date; let which = o.which || 'all';
-  if (old.repeat && !o.which) { which = await B.askWhich('Change which ones?', date); if (!which) return; }
+  if (old.repeat && !o.which) { which = await B.askWhich('Change which ones?', date, old); if (!which) return; }
   const one = !!old.repeat && which === 'one', rep = old.repeat || {};
-  return ui.formSheet({ title: one ? `Change ${C.fmtDay(date)}` : old.repeat ? 'Change all of them' : 'Change this shift',
+  return ui.formSheet({ title: scopeTitle(old, date, which, 'Change this shift'),
     fields: [{ name: 'start', label: 'Start', type: 'time', half: true }, { name: 'end', label: 'End', type: 'time', half: true }, { name: 'date', label: 'Day', type: 'date' },
       ...(one ? [] : B.repeatFields([{ name: 'every', label: 'How often', type: 'select', options: EVERY, show: v => v.repeats }])),
       { name: 'title', label: 'Name (if you like)', placeholder: 'Work', max: 60 }, { name: 'note', label: 'Note', type: 'long', rows: 2, max: 500 }],
-    value: { ...old, date: one ? date : old.date, repeats: !!old.repeat, repeat: rep.days || [], every: rep.every || 1, until: rep.until },
+    value: { ...old, date: which === 'all' ? old.date : date, repeats: !!old.repeat, repeat: rep.days || [], every: rep.every || 1, until: rep.until },
     onform: f => { wireLength(f, 'start', 'end'); if (!one) B.wireRepeat(f, date); },
-    save: async v => {
-      if (one) { const { repeats, repeat, every, until, skip, ...doc } = v, r = await B.splitOne('work', old, date, B.bare(doc)); toast('Saved for that day', { undo: r.undo }); return; }
-      await c.store.saveWork(B.readRepeat(v)); toast('Saved', { undo: () => c.store.saveWork({ title: null, note: null, repeat: null, skip: null, ...old }) });
-    },
-    remove: one ? { text: 'Not working this day', done: 'That day is off', run: () => c.store.skipWorkOnce(old.id, date), undo: () => B.unskip('work', old.id, date) }
-      : { text: old.repeat ? 'Delete all of them' : 'Delete', ask: old.repeat ? 'Delete all of these shifts?' : null, more: 'Past ones go too.', run: () => c.store.removeWork(old.id), undo: () => c.store.saveWork(B.bare(old)) } });
+    save: async v => { await saveScope('work', old, date, which, v); },
+    remove: removal('work', old, date, which, ['Not working this day', 'Stop these shifts from this day on', 'Delete all of these shifts?']) });
 }
 
 /** One set of hours in the add sheet, with the days it's on. */
@@ -153,25 +168,37 @@ function copyWeek() {
 
 /* ---------- plans ---------- */
 const PLANS = ['Dinner', 'Coffee', 'Movie', 'Gym', 'Date night', 'Haircut'];
-function openPlan(o = {}) {
+async function openPlan(o = {}) {
   if (still('plans')) return;
   const c = cx(), C = c.core, old = o.id ? c.store.state.plans.find(p => p.id === o.id) : null; if (o.id && !old) return gone();
-  return ui.formSheet({ title: old ? 'Change this plan' : 'Add a plan', saveText: old ? 'Save' : 'Add',
+  const date = o.date || (old ? old.date : C.today()); let which = o.which || 'all';
+  if (old && old.repeat && o.date && !o.which) { which = await B.askWhich('Change which ones?', date, old); if (!which) return; }
+  const one = !!old && !!old.repeat && which === 'one', rep = (old && old.repeat) || {};
+  return ui.formSheet({ title: old ? scopeTitle(old, date, which, 'Change this plan') : 'Add a plan', saveText: old ? 'Save' : 'Add',
     fields: [{ name: 'title', label: 'What is it?', placeholder: 'Dinner with Sam' }, { name: 'date', label: 'Day', type: 'date' }, { name: 'time', label: 'Starts', type: 'time', half: true }, { name: 'end', label: 'Ends', type: 'time', half: true },
-      { name: 'place', label: 'Place' }, { name: 'note', label: 'Note', type: 'long', rows: 2 }],
-    value: old || { date: o.date || C.today() },
+      ...(one ? [] : B.repeatFields()), { name: 'place', label: 'Place' }, { name: 'note', label: 'Note', type: 'long', rows: 2 }],
+    value: old ? { ...old, date: which === 'all' ? old.date : date, repeats: !!old.repeat, repeat: rep.days || [], until: rep.until } : { date, repeats: false, repeat: [C.weekday(date)] },
     onform: f => { if (!old) B.quick(f, 'title', () => PLANS, 'Common plans');
       const out = h('p', { class: 'cp-hint', role: 'status' }), say = () => { const d = f.value.date, t = C.isDate(d) ? B.withWhom(C.sideOn(c.store.state, d)) : ''; out.textContent = t ? B.cap(t) + ' that night.' : ''; };
-      B.wrapOf(f, 'date').append(out); f.el.querySelector('#cp-i-date').addEventListener('change', say); say(); },
-    save: async v => { const id = await c.store.savePlan(v); toast(old ? 'Saved' : `${v.title} added`, { undo: () => (old ? c.store.savePlan({ time: null, end: null, place: null, note: null, ...old }) : c.store.removePlan(id)) }); },
-    remove: old ? { run: () => c.store.removePlan(old.id), undo: () => c.store.savePlan(B.bare(old)) } : null });
+      B.wrapOf(f, 'date').append(out); f.el.querySelector('#cp-i-date').addEventListener('change', say); say();
+      const late = h('p', { class: 'cp-hint cp-mn-long', role: 'status' }), tell = () => { const { time: a, end: z } = f.value; late.textContent = a && z && z < a ? nextDay(z) : ''; };
+      B.wrapOf(f, 'end').after(late); for (const n of ['time', 'end']) f.el.querySelector('#cp-i-' + n).addEventListener('change', tell); tell();
+      if (!one) B.wireRepeat(f, old && date); },
+    save: async v => { if (old) return void await saveScope('plans', old, date, which, v); const id = await c.store.savePlan(B.readRepeat(v)); toast(`${v.title} added`, { undo: () => c.store.removePlan(id) }); },
+    remove: old ? removal('plans', old, date, which, ['Skip this day', 'Stop from this day on', `Delete every ${old.title}?`]) : null });
 }
+const nextDay = end => `Ends the next ${end <= '12:00' ? 'morning' : 'day'}`;
 function planRow(st, p) {
-  const C = cx().core, key = `plan:${p.id}:${p.date}`, hit = C.agenda(st, p.date).overlaps.filter(x => x.a === key || x.b === key).map(x => B.cap(x.text));
+  const C = cx().core, key = `plan:${p.id}:${p.date}`, hit = [...new Set((p.overnight ? [p.date, p.endDate] : [p.date]).flatMap(d => C.agenda(st, d).overlaps).filter(x => x.a === key || x.b === key).map(x => B.cap(x.text)))];
   const near = Math.abs(C.daysBetween(C.today(), p.date)) < 7, day = B.cap(near ? C.relDay(p.date) : C.fmtDay(p.date, C.today())), me = cx().me.side;
-  return line({ icon: 'plan', tone: 'pink', title: p.title, sub: [day + (p.time ? ' at ' + C.sayTime(p.time) : ''), p.place, C.sideOn(st, p.date) === me ? B.withWhom(me) : ''].filter(Boolean).join(', '), onclick: () => openPlan({ id: p.id }) }, hit);
+  return line({ icon: 'plan', tone: 'pink', title: p.title, sub: [day + (p.time ? ' at ' + C.sayTime(p.time) : ''), p.overnight ? nextDay(p.end).toLowerCase() : '', p.place, C.sideOn(st, p.date) === me ? B.withWhom(me) : ''].filter(Boolean).join(', '), onclick: () => tapOne('plans', p, p.title, openPlan, 'Skip ') }, hit);
 }
-const nextPlans = st => { const C = cx().core, d = C.today(), t = C.nowTime(); return C.expandEvents(st.plans, d, '9999-12-31').filter(p => p.date > d || !p.time || (p.end || p.time) >= t); };
+/** One-off plans still to come, and the repeating ones for the next 60 days (or their first day, if that is later). */
+function nextPlans(st) {
+  const C = cx().core, d = C.today(), t = C.nowTime(), y = C.addDays(d, -1), z = C.addDays(d, 60);
+  return st.plans.flatMap(p => C.expandPlans([p], ...(p.date > z ? [p.date, C.addDays(p.date, p.repeat ? 6 : 0)] : [y, z])).slice(0, p.date > z ? 1 : undefined))
+    .filter(p => p.date > d || (p.date === d ? !p.time || p.overnight || (p.end || p.time) >= t : p.overnight && p.end > t)).sort((a, b) => (a.date + (a.time || '') < b.date + (b.time || '') ? -1 : 1));
+}
 /** Core's free evenings, without the ones where a late shift starts afterwards. */
 const freeOnes = st => { const C = cx().core; return C.freeEvenings(st, C.today(), 14).filter(d => !C.expandWork(st.work, d, d).some(w => w.overnight)); };
 /** Evenings with no kids, no work and no plans in the next two weeks. Tap one to plan something. */
@@ -208,7 +235,7 @@ const cash = n => cx().core.fmtMoney(n).replace(/\.00$/, '');
 const older = st => { const C = cx().core, m = C.monthStart(C.today()); return C.expandBills(st.bills, C.addMonths(m, -2), C.addDays(m, -1)).filter(b => b.state === 'late'); };
 
 /* ---------- the page ---------- */
-let view = 'all', weeks = 4, ym = null;
+let view = 'all', weeks = 4, shown = 12, ym = null;
 const VIEWS = [['all', 'Everything'], ['work', 'Work'], ['plans', 'Plans'], ['bills', 'Bills']];
 const START = {
   work: ['Put in your shifts, with any start and end time. You’ll see which nights the kids are with you.', 'Add work', () => openWork()],
@@ -234,10 +261,10 @@ function drawWork(st) {
   return out;
 }
 function drawPlans(st) {
-  const C = cx().core, list = nextPlans(st), past = st.plans.filter(p => !list.some(x => x.id === p.id)).slice(-3).reverse(), out = [];
+  const C = cx().core, list = nextPlans(st), past = st.plans.filter(p => (p.repeat ? p.repeat.until && p.repeat.until < C.today() : p.date <= C.today()) && !list.some(x => x.id === p.id)).slice(-3).reverse(), out = [];
   if (!st.plans.length) return [start('plans'), freeHint(st)];
   out.push(h('div', { class: 'cp-btns cp-mn-top' }, ui.btn('Add a plan', () => openPlan(), 'main', 'plus')), freeHint(st));
-  out.push(ui.section('Coming up', null, list.length ? list.map(p => planRow(st, p)) : h('p', { class: 'cp-hint', text: 'Nothing planned.' })));
+  out.push(ui.section('Coming up', null, list.length ? list.slice(0, shown).map(p => planRow(st, p)) : h('p', { class: 'cp-hint', text: 'Nothing planned.' }), list.length > shown ? link('Show more', () => { shown += 15; drawNow(); }) : null));
   if (past.length) out.push(ui.section('Earlier', null, past.map(p => ui.row({ icon: 'plan', tone: 'pink', title: p.title, sub: C.fmtDay(p.date, C.today()), onclick: () => openPlan({ id: p.id }) }))));
   return out;
 }
@@ -274,7 +301,7 @@ screen('mine', { title: 'Mine', who: 'parent', sky: 'night', icon: ui.ICONS.lock
   add: { label: 'Add', run: async () => { const k = view !== 'all' ? view : await B.choose('Add to Mine', [['work', 'Work'], ['plans', 'A plan'], ['bills', 'A bill']]); if (k) ADD[k](); } },
   render(root, c, p) {
     if (p.view && VIEWS.some(v => v[0] === p.view)) view = p.view;
-    weeks = 4; ym = null;
+    weeks = 4; shown = 12; ym = null;
     const box = h('div', { class: 'cp-mn' }), draw = { all: drawAll, work: drawWork, plans: drawPlans, bills: drawBills };
     root.append(ui.seg(VIEWS, view, v => { view = v; drawNow(); }, 'What to show'), box);
     drawNow = () => { const st = c.store.state; if (B.loadedAll(st, ['work', 'plans', 'bills', 'events', 'kids', 'nights', 'settings', 'holidays'])) box.replaceChildren(...draw[view](st).filter(Boolean)); };

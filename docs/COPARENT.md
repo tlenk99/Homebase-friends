@@ -26,7 +26,7 @@ Dates are `YYYY-MM-DD`, times `HH:MM` (24 h), money whole cents, `by` a user id,
 | `cp_settles/<id>` | `{from:side, cents, at, by, how?}` a record that someone paid back; no money moves | read, add | none |
 | `cp_gifts/<id>` | `{kid, title, note?, claimedBy?:side}` | all | none |
 | `data/users/<uid>/cp_work/<id>` | `{title?, date, start, end, repeat?:{days:[0-6], every:1-4 weeks, until}, skip?:[date], note?}`; any start and end; end earlier than start means past midnight | own only | own only |
-| `data/users/<uid>/cp_plans/<id>` | `{title, date, time?, end?, place?, note?}` | own only | own only |
+| `data/users/<uid>/cp_plans/<id>` | `{title, date, time?, end?, place?, repeat?:{days:[0-6], until:date|null}, skip?:[date], note?}`; end earlier than start means the next morning | own only | own only |
 | `data/users/<uid>/cp_bills/<id>` | `{title, cents, due:date, repeat?:'week'|'2week'|'month'|'year', autopay?, paid?:{date:true}}` | own only | own only |
 | `data/users/<uid>/cp_setup/main` | what this person has done in first-time setup | own only | own only |
 

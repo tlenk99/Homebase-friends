@@ -1,7 +1,7 @@
 /* Homebase service worker: shows push alerts, opens the app when one is tapped,
    and keeps a copy of the app's files so it opens with no signal. */
 // Named hbf-… so it never touches the other Homebase on this same github.io address.
-const CACHE = 'hbf-app-v48';
+const CACHE = 'hbf-app-v49';
 const SHELL = ['./', './index.html', './platform.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/apple-touch-icon.png', './vendor/supabase.js', './quickparse.js', './schedread.js'];
 // The co-parent app's files. Only phones that have opened a co-parent home keep them: platform.js asks for them ('save-coparent'),

@@ -180,6 +180,15 @@ test('a day: a night shift carries into the next morning', () => {
   eq(CP.agenda(st, MON).overlaps.map(x => x.text), ['You work until 7 AM the next day and Call is at 11']);
   const late = busy({ work: [{ id: 'w', date: MON, start: '16:00', end: '00:00' }] }); is(CP.agenda(late, '2027-01-05').items.length, 0);
 });
+test('plans past midnight and plans that repeat', () => {
+  const st = busy({ plans: [{ id: 'p', title: 'Party', date: '2027-01-11', time: '21:00', end: '01:30', repeat: { days: [1], until: null }, skip: ['2027-01-25'] }], work: [{ id: 'w', date: '2027-01-12', start: '01:00', end: '05:00' }, { id: 'n', date: '2027-01-11', start: '23:00', end: '03:00' }] });
+  const [a, b] = CP.agendaRange(st, '2027-01-11', 2); eq(a.overlaps.map(x => x.text), ['Party goes until 1:30 AM the next day and work starts at 11']);
+  eq(b.items.filter(x => x.type === 'plan').map(x => [x.carry, x.date, x.endDate]), [[true, '2027-01-11', '2027-01-12']]);
+  eq(b.overlaps.map(x => x.text).sort(), ['Party goes until 1:30 AM and work starts at 1 AM', 'You work until 3 AM and work starts at 1 AM']);
+  eq(CP.expandPlans(st.plans, MON, '2027-02-02').map(x => x.date), ['2027-01-11', '2027-01-18', '2027-02-01']);
+  const free = CP.freeEvenings({ ...st, work: [] }, '2027-01-11', 21); assert.ok(!free.includes('2027-01-11') && free.includes('2027-01-12') && free.includes('2027-01-25'));
+  eq(CP.expandPlans([{ date: MON, time: '20:00', end: '00:00' }, { date: MON }], MON, MON).map(x => x.overnight).sort(), [false, true]);
+});
 test('free nights and evenings', () => {
   const st = busy({ work: [{ id: 'w', date: '2027-01-12', start: '16:00', end: '23:00' }, { id: 'n', date: '2027-01-13', start: '22:30', end: '07:00' }], plans: [{ id: 'p', title: 'Dinner', date: '2027-01-14', time: '19:00' }, { id: 'l', title: 'Lunch', date: '2027-01-15', time: '12:00' }] });
   is(CP.freeNights(st, MON, 14).length, 7); eq(CP.freeEvenings(st, MON, 14), ['2027-01-11', '2027-01-13', '2027-01-15', '2027-01-16', '2027-01-17']);
@@ -206,7 +215,8 @@ test('who owes whom', () => {
 /* ---------- checks ---------- */
 test('mistakes come back in plain words', () => {
   const err = (t, x, ctx) => CP.check(t, x, ctx).error;
-  is(err('plan', { title: 'Dinner', date: MON, time: '19:00', end: '18:00' }), 'This plan ends before it starts. Check the times.');
+  is(err('event', { kind: 'sport', kid: 'leo', title: 'Game', date: MON, time: '19:00', end: '18:00' }), 'This event ends before it starts. Check the times.');
+  is(err('plan', { title: 'Party', date: MON, time: '21:00', end: '01:30' }), null); is(err('plan', { title: 'x', date: MON, time: '19:00', end: '19:00' }), 'This plan starts and ends at the same time. Check the times.'); is(err('plan', { title: 'x', date: MON, repeat: { days: [] } }), 'Pick at least one day of the week.');
   is(err('plan', { date: MON }), 'Give it a name, like Dinner with Sam.'); is(err('plan', { title: 'x', date: '2027-02-30' }), "That date doesn't look right.");
   is(err('event', { kind: 'sport', kid: 'gone', title: 'x', date: MON }, { kids: [{ id: 'leo' }] }), "That child isn't in this home any more. Pick another.");
   is(err('work', { date: MON, start: '22:00', end: '06:00' }), null); is(err('work', { date: MON, start: '22:00' }), 'When do you finish?');
@@ -240,6 +250,7 @@ function fakeDb(seed = {}) {
     doc(id = 'new' + ++n) { const path = c + '/' + id; return { id,
       set: d => write('set', path, d, () => docs.set(path, copy(d))),
       update: d => write('update', path, d, () => { if (!docs.has(path)) throw { code: 'invalid_argument', message: 'document does not exist' }; docs.set(path, merge(docs.get(path), copy(d))); }),
+      get: async () => ({ exists: docs.has(path), data: () => docs.get(path) }),
       delete: () => write('delete', path, null, () => docs.delete(path)) }; },
     onSnapshot(next, error) {
       const s = { c, run: () => next({ docs: [...docs].filter(([p]) => collOf(p) === c).map(([p, d]) => ({ id: idOf(p), data: () => d })) }) };
@@ -279,6 +290,39 @@ test('store: private things go under my own id', async () => {
   assert.ok(db.writes.every(w => w[1].startsWith('data/users/u-alex/cp_')));
   await s.markBillPaid(b, '2027-02-28'); is(CP.billsMonth(s.state.bills, '2027-02').left, 0); await s.markBillPaid(b, '2027-02-28', false); is(CP.billsMonth(s.state.bills, '2027-02').left, 5);
   await no(s.markBillPaid(b, '2027-02-27'), /isn't due/);
+});
+const rowsAt = (db, path) => Object.fromEntries([...db.docs].filter(([p]) => p.startsWith(path)));
+test('store: this day and later, for events, work and plans, and back again', async () => {
+  const { db, s } = await open(), rep = { days: [1, 3], until: '2027-03-01' };
+  const make = { event: ['saveEvent', 'events', 'cp_events/', { kind: 'sport', kid: 'leo', title: 'Soccer', time: '17:00' }], plan: ['savePlan', 'plans', 'data/users/u-alex/cp_plans/', { title: 'Class', time: '22:00', end: '01:00' }], work: ['saveWork', 'work', 'data/users/u-alex/cp_work/', { start: '09:00', end: '17:00' }] };
+  for (const [type, [save, k, path, doc]] of Object.entries(make)) {
+    const id = await s[save]({ ...doc, date: MON, repeat: rep, skip: ['2027-01-06', '2027-01-20'] }), before = structuredClone(rowsAt(db, path)), find = i => s.state[k].find(x => x.id === i);
+    const all = () => s.state[k].flatMap(x => CP.dates(x, MON, '2027-01-31')).sort(), was = all();
+    const r = await s.changeFrom(type, id, '2027-01-13', { title: 'New', date: MON });
+    is(find(id).repeat.until, '2027-01-12'); eq([find(r.id).title, find(r.id).date, find(r.id).repeat.until, find(r.id).skip], ['New', '2027-01-13', '2027-03-01', ['2027-01-20']]); assert.notEqual(find(id).title, 'New'); eq(all(), was);
+    await s.undoFrom(JSON.parse(JSON.stringify(r))); eq(rowsAt(db, path), before);
+    const e = await s.endFrom(type, id, '2027-01-13'); eq(all(), [MON, '2027-01-11']); await s.undoFrom(e); eq(rowsAt(db, path), before);
+    const w = await s.changeFrom(type, id, MON, { title: 'All' }); eq([w.id, w.added, s.state[k].length, find(id).title, find(id).date], [id, null, 1, 'All', MON]); await s.undoFrom(w); eq(rowsAt(db, path), before);
+    const gone = await s.endFrom(type, id, MON); is(s.state[k].length, 0); await s.undoFrom(gone); eq(rowsAt(db, path), before);
+    await no(s.changeFrom(type, id, '2027-01-20', {}), /doesn't happen/); await no(s.endFrom(type, id, '2027-01-12'), /doesn't happen/); await no(s.changeFrom(type, id, '2027-01-13', { repeat: { days: [] } }), /at least one day/); await no(s.changeFrom(type, id, '2027-01-13', { date: '2027-01-12' }), /can't start before/); eq(rowsAt(db, path), before);
+    const one = await s.changeFrom(type, id, '2027-01-13', { repeat: null }); eq(all(), [MON, '2027-01-11', '2027-01-13']); await s.undoFrom(one);
+  }
+  await no(s.changeFrom('bill', 'x', MON, {}), /can't be changed/); await no(s.undoFrom(null), /nothing to undo/);
+  const p = await s.savePlan({ title: 'Once', date: MON }); await s.changeFrom('plan', p, MON, { title: 'Twice' }); is(s.state.plans.find(x => x.id === p).title, 'Twice');
+  const q = await s.savePlan({ title: 'Yoga', date: MON, repeat: { days: [1], until: null } }); await s.skipPlanOnce(q, MON); is(CP.agenda(s.state, MON).items.filter(x => x.id === q).length, 0);
+  const again = await s.changeFrom('plan', q, '2027-01-11', { title: 'Run' }); is(again.added, null, 'only skipped days come before it, so it is all of it');
+});
+test('store: every other week keeps its rhythm when changed from a day on', async () => {
+  const { s } = await open(), id = await s.saveWork({ date: '2027-01-07', start: '22:00', end: '06:00', repeat: { days: [4], every: 2, until: null } });
+  const r = await s.changeFrom('work', id, '2027-01-21', { repeat: { days: [2] } }); eq(CP.dates(s.state.work.find(x => x.id === r.id), MON, '2027-02-28'), ['2027-02-02', '2027-02-16']);
+});
+test('store: a change that fails halfway is taken back, and kids keep to their own', async () => {
+  const { db, s } = await open(), id = await s.savePlan({ title: 'Yoga', date: MON, repeat: { days: [1], until: null } }), before = structuredClone(rowsAt(db, 'data/')), net = { code: 'unavailable', message: 'Failed to fetch' };
+  db.fail = op => op === 'update' && net; await no(s.changeFrom('plan', id, '2027-01-11', { title: 'Run' }), /offline/, 'unavailable'); eq(rowsAt(db, 'data/'), before);
+  db.fail = op => op !== 'set' && net; await no(s.changeFrom('plan', id, '2027-01-11', { title: 'Run' }), /half saved/, 'unavailable');
+  const ev = kid => ({ kind: 'other', kid, title: 'Chess', date: MON, repeat: { days: [1], until: null } }), k = await open(KID, { 'cp_events/l': ev('leo'), 'cp_events/m': ev('mia') });
+  await no(k.s.changeFrom('event', 'm', '2027-01-11', { title: 'x' }), /own things/, 'not_allowed'); await no(k.s.endFrom('event', 'm', '2027-01-11'), /own things/, 'not_allowed'); await no(k.s.changeFrom('event', 'l', '2027-01-11', { kid: 'mia' }), /own things/, 'not_allowed'); await no(k.s.undoFrom({ type: 'event', old: 'm', was: ev('mia') }), /own things/, 'not_allowed');
+  await k.s.undoFrom(await k.s.changeFrom('event', 'l', '2027-01-11', { title: 'Club' })); is(k.s.state.events.length, 2); is(k.db.writes.length, 4);
 });
 test('store: alone, a parent changes nights and the pattern directly', async () => {
   const { db, s } = await open();
@@ -356,7 +400,18 @@ test('store: kids, holidays and gifts', async () => {
   const { db, s } = await open(); await s.saveKid({ id: 'leo', birthday: '2018-02-28' }); is(db.docs.get('cp_kids/leo').name, 'Leo');
   for (const n of 'abcd') await s.saveKid({ name: n }); await no(s.saveKid({ name: 'e' }), /six kids/);
   const { saved: h } = await s.saveHoliday({ name: 'Break', from: '2027-01-06', to: '2027-01-06', side: 'a' }); is(CP.nightOn(s.state, '2027-01-06').name, 'Break'); eq(await s.removeHoliday(h), { saved: h }); is(CP.nightOn(s.state, '2027-01-06').why, 'pattern');
-  const g = await s.saveGift({ kid: 'leo', title: 'Kite' }); await s.claimGift(g); is(s.state.gifts[0].claimedBy, 'a'); await s.claimGift(g, false); assert.ok(!('claimedBy' in s.state.gifts[0]));
+  const g = await s.saveGift({ kid: 'leo', title: 'Kite' }); await s.claimGift(g); is(s.state.gifts[0].claimedBy, 'a'); await s.claimGift(g, false); is(s.state.gifts[0].claimedBy, null); await s.saveGift({ id: g, note: 'Red' }); is(s.state.gifts[0].note, 'Red');
+});
+test("store: a gift the other parent has can't be taken, even when this phone hasn't noticed yet", async () => {
+  const { db, s } = await open(ALEX, { 'cp_gifts/g': { kid: 'leo', title: 'Kite' } }); const row = { kid: 'leo', title: 'Kite', claimedBy: 'b' };
+  db.docs.set('cp_gifts/g', row); is(s.state.gifts[0].claimedBy, undefined); const n = db.writes.length;
+  await no(s.claimGift('g'), /^Jordan is already getting that one\.$/, 'form'); await no(s.claimGift('g', false), /already getting/); is(db.writes.length, n); eq(db.docs.get('cp_gifts/g'), row);
+});
+test("store: people's own names win over the ones in the settings", async () => {
+  const { s } = await open({ ...ALEX, names: { a: 'Al' } }, { 'cp_costs/c': { title: 'x', cents: 200, paidBy: 'a', share: 50, date: MON } });
+  is(CP.nameOf(s.state, 'a', { plain: true }), 'Al'); is(CP.nameOf(s.state, 'b'), 'Jordan'); s.setMe({ names: { b: 'Jo' } }); eq(s.state.names, { a: 'Al', b: 'Jo' });
+  is(CP.balanceText(s.state), 'Jo owes you $1.00.'); is(CP.requestText(s.state, { kind: 'swap', by: 'x', nights: { [MON]: 'b' } }), 'Jo asked to change Mon, Jan 4.'); assert.match(CP.previewSwap(s.state, { [MON]: 'b' }).text, /^Jo gets/);
+  s.setMe({ names: { b: '' } }); is(CP.nameOf(s.state, 'b'), 'Jordan'); is(CP.nameOf({ settings: null }, 'b'), 'Parent 2');
 });
 test('store: a kid only sees and changes what the contract allows', async () => {
   const { db, s } = await open(KID, { 'cp_messages/m': { text: 'secret' }, 'cp_costs/c': {}, 'cp_events/m': { kind: 'other', kid: 'mia', title: 'Dance', date: MON }, 'cp_events/l': { kind: 'other', kid: 'leo', title: 'Chess', date: MON } });

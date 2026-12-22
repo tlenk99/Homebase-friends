@@ -32,7 +32,7 @@ const kidsWord = () => { const k = ui.kids(cx()); return k.length === 1 ? k[0].n
 function withWhom(side) { return side ? `${kidsWord()} ${ui.kids(cx()).length === 1 ? 'is' : 'are'} with ${side === cx().me.side ? 'you' : nameIn(side)}` : ''; }
 
 /* ---------- one day out of a repeating one ---------- */
-const KINDS = { events: ['saveEvent', 'skipEventOnce', 'removeEvent'], work: ['saveWork', 'skipWorkOnce', 'removeWork'] };
+const KINDS = { events: ['saveEvent', 'skipEventOnce', 'removeEvent'], work: ['saveWork', 'skipWorkOnce', 'removeWork'], plans: ['savePlan', 'skipPlanOnce', 'removePlan'] };
 const act = (k, i) => cx().store[KINDS[k][i]];
 const bare = ({ id, first, ...x }) => x;
 /** Put a skipped day back. */
@@ -56,7 +56,12 @@ async function addAll(k, docs) {
 /** A question with big answers: choose('Which ones?', [[value, text, kind], …], text) → Promise(value or undefined) */
 const choose = (title, options, text) => sheet({ title, body: s => h('div', { class: 'cp-choose' }, text ? h('p', { text }) : null,
   options.map(([v, t, kind]) => h('button', { type: 'button', class: 'cp-btn wide ' + (kind || ''), text: t, onclick: () => s.close(v) }))) }).done;
-const askWhich = (title, date) => choose(title, [['one', `Just ${cx().core.fmtDay(date)}`], ['all', 'All of them']]);
+/** The choices for something that repeats. On its very first day "and later" would be all of them, so it's left out. */
+function scopes(x, date) {
+  const C = cx().core, first = C.dates(x, x.first || x.date, date)[0] === date;
+  return [['one', `Just ${C.fmtDay(date)}`], ...(first ? [] : [['later', 'This day and later']]), ['all', 'All of them']];
+}
+const askWhich = (title, date, x, text) => choose(title, scopes(x, date), text);
 
 const wrapOf = (f, name) => { const e = f.el.querySelector('#cp-i-' + name) || f.el.querySelector(`[aria-labelledby="cp-i-${name}-l"]`); return e.closest('.cp-field'); };
 /** Pills over a text field that fill it in. list() is asked again on paint(). */
@@ -99,8 +104,14 @@ const isKid = () => cx().me.role === 'kid';
 const mayChange = e => !isKid() || e.kid === cx().me.kidId;
 const find = id => cx().store.state.events.find(e => e.id === id);
 
+/** For a kid: who put this in, when it wasn't them. */
+function addedBy(e) {
+  if (!isKid() || e.by === cx().me.id) return '';
+  const m = cx().platform.members().find(x => x.id === e.by && x.role !== 'kid'); return `${m ? m.name : 'A parent'} added this.`;
+}
 async function removeEvent(e, date, which) {
-  const k = 'events';
+  const k = 'events', st = cx().store;
+  if (which === 'later') { let r; return save(async () => { r = await st.endFrom('event', e.id, date); }, `${e.title} stops from ${cx().core.fmtDay(date)}`, () => st.undoFrom(r)); }
   if (which === 'one') return save(() => act(k, 1)(e.id, date), `${e.title} is off for ${cx().core.fmtDay(date)}`, () => unskip(k, e.id, date));
   return save(() => act(k, 2)(e.id), `${e.title} deleted`, () => act(k, 0)(bare(e)));
 }
@@ -112,11 +123,11 @@ async function openEvent(o = {}) {
   if (!isKid() && !kids.length) { if (await confirm({ title: 'Add a kid first', text: 'Then you can add their sports and appointments.', yes: 'Add a kid', no: 'Not now' })) (CP.openKid || CP.setup)(); return; }
   const date = o.date || (old ? C.dates(old, C.today(), C.addDays(C.today(), 400))[0] || old.date : C.today());
   let which = o.which || 'all';
-  if (old && old.repeat && !o.which) { which = await askWhich('Change which ones?', date); if (!which) return; }
-  const one = !!old && !!old.repeat && which === 'one';
-  const value = old ? { ...old, date: one ? date : old.date, repeats: !!old.repeat, repeat: old.repeat ? old.repeat.days : [], until: old.repeat && old.repeat.until }
+  if (old && old.repeat && !o.which) { which = await askWhich('Change which ones?', date, old); if (!which) return; }
+  const one = !!old && !!old.repeat && which === 'one', later = !!old && !!old.repeat && which === 'later';
+  const value = old ? { ...old, date: one || later ? date : old.date, repeats: !!old.repeat, repeat: old.repeat ? old.repeat.days : [], until: old.repeat && old.repeat.until }
     : { kind: o.kind || 'sport', kid: o.kid || (kids.length === 1 ? kids[0].id : undefined), date, repeats: false, repeat: [C.weekday(date)], driver: null };
-  let picks;
+  let picks, ended;
   const fields = [
     { name: 'kind', label: 'What is it?', type: 'pick', options: [['sport', 'Sport'], ['appt', 'Appointment'], ['school', 'School'], ['other', 'Other']], onset: () => picks && picks.paint() },
     ...(!isKid() && (kids.length > 1 || (old && !kids.some(k => k.id === old.kid))) ? [{ name: 'kid', label: 'Who is it for?', type: 'kid' }] : []),
@@ -127,29 +138,40 @@ async function openEvent(o = {}) {
     { name: 'bring', label: 'What to bring', type: 'list', hint: 'One thing on each line.' },
     ...(isKid() ? [] : [{ name: 'driver', label: 'Who’s driving?', type: 'side', none: 'Not sure yet' }]),
     { name: 'note', label: 'Note', type: 'long', rows: 2 }];
-  const removeOne = one || !old || !old.repeat;
-  return ui.formSheet({ title: !old ? 'Add for ' + (isKid() ? 'me' : kids.length === 1 ? kids[0].name : 'the kids') : one ? `Change ${C.fmtDay(date)}` : old.repeat ? 'Change all of them' : 'Change it',
+  const removeOne = one || later || !old || !old.repeat, from = old ? addedBy(old) : '';
+  return ui.formSheet({ title: !old ? 'Add for ' + (isKid() ? 'me' : kids.length === 1 ? kids[0].name : 'the kids') : one ? `Change ${C.fmtDay(date)}` : later ? `Change from ${C.fmtDay(date)} on` : old.repeat ? 'Change all of them' : 'Change it',
     fields, value, saveText: old ? 'Save' : 'Add',
     onform: f => { if (!old) picks = quick(f, 'title', () => QUICK[f.value.kind] || [], 'Common names'); if (!one) wireRepeat(f, old && date); },
     save: async v => {
       const doc = one ? (({ repeats, repeat, until, skip, ...x }) => x)(v) : readRepeat(v);
       if (one) { const r = await splitOne('events', old, date, bare(doc), id => move(old.id, date, id && { id, date: doc.date })); toast('Saved for that day', { undo: r.undo }); return; }
+      if (later) {
+        hold = { e: old, date };
+        try {
+          const r = await c.store.changeFrom('event', old.id, date, doc), stays = doc.date === date && (!doc.repeat || doc.repeat.days.includes(C.weekday(date)));
+          move(old.id, date, r.id !== old.id || !stays ? { id: r.id, date: stays ? date : null } : null);
+          toast('Saved from that day on', { undo: async () => { move(old.id, date, null); await c.store.undoFrom(r); } });
+        } finally { hold = null; CP.refresh(); }
+        return;
+      }
       const id = await act('events', 0)(doc);
       if (old) { const now = find(id); if (now && !C.dates(now, date, date).length) move(id, date, { id, date: null }); toast('Saved', { undo: () => { move(id, date, null); return act('events', 0)({ repeat: null, skip: null, time: null, end: null, place: null, bring: null, driver: null, note: null, ...bare(old), id }); } }); }
       else toast(`${doc.title} added`, { undo: () => act('events', 2)(id) });
     },
-    remove: old && !o.page ? { text: one ? 'Take off this day' : old.repeat ? 'Delete all of them' : 'Delete', ask: removeOne ? null : `Delete every ${old.title}?`, more: removeOne ? null : 'Past ones go too.', done: 'Deleted',
-      run: () => (one ? act('events', 1)(old.id, date) : act('events', 2)(old.id)), undo: () => (one ? unskip('events', old.id, date) : act('events', 0)(bare(old))) } : null });
+    remove: old && !o.page ? { text: one ? 'Take off this day' : later ? 'Stop from this day on' : old.repeat ? 'Delete all of them' : 'Delete', ask: !removeOne ? `Delete every ${old.title}?` : from ? `Delete ${old.title}?` : null, more: [from, removeOne ? '' : 'Past ones go too.'].filter(Boolean).join(' '), done: 'Deleted',
+      run: async () => { if (later) ended = await c.store.endFrom('event', old.id, date); else await (one ? act('events', 1)(old.id, date) : act('events', 2)(old.id)); }, undo: () => (later ? c.store.undoFrom(ended) : one ? unskip('events', old.id, date) : act('events', 0)(bare(old))) } : null });
 }
 
 /* ---------- one of them ---------- */
 // When a single day gets its own row, the open page follows it there. Kept by "id date" of the page that was opened.
 const moved = new Map();
+let hold = null;   // what the page keeps showing while a series is being cut in two
 const move = (id, date, to) => { if (to) moved.set(id + ' ' + date, to); else moved.delete(id + ' ' + date); };
 /** The row and day a page is about: { e, date }, or null once it's gone. */
 function resolve(p) {
   const C = cx().core; let { id, date } = p;
   for (let i = 0; i < 20 && moved.has(id + ' ' + date); i++) { const to = moved.get(id + ' ' + date); if (to.id === id && to.date === date) break; ({ id, date } = to); }
+  if (hold && hold.e.id === id && hold.date === date) return hold;
   const e = find(id); if (!e) return null;
   if (!date) date = C.dates(e, C.today(), C.addDays(C.today(), 400))[0] || e.date;
   else if (!C.dates(e, date, date).length) { if (e.repeat) return null; date = e.date; }
@@ -201,7 +223,7 @@ screen('event', { title: 'Details', tab: false,
       const by = c.platform.members().find(m => m.id === e.by);
       if (mayChange(e)) out.push(h('div', { class: 'cp-btns cp-ev-end' }, ui.btn('Change', () => openEvent({ id: e.id, date, page: true }), 'soft', 'edit'),
         ui.btn('Delete', async () => {
-          const which = e.repeat ? await askWhich('Delete which ones?', date) : (await confirm({ title: `Delete ${e.title}?`, text: 'It goes away for everyone.', yes: 'Delete', danger: true })) && 'all';
+          const which = e.repeat ? await askWhich('Delete which ones?', date, e, addedBy(e)) : (await confirm({ title: `Delete ${e.title}?`, text: `${addedBy(e)} It goes away for everyone.`.trim(), yes: 'Delete', danger: true })) && 'all';
           if (which && await removeEvent(e, date, which)) leave();
         }, 'text-danger', 'trash')));
       if (by && by.id !== c.me.id) out.push(h('p', { class: 'cp-hint cp-ev-by', text: `Added by ${by.name}` }));
@@ -240,5 +262,5 @@ screen('sports', { title: 'Sports', who: 'kid', icon: ICON,
   } });
 
 CP.openEvent = openEvent;
-CP.bits = { cap, hours, dayName, repeatText, untilWords, nameIn, withWhom, splitOne, unskip, addAll, choose, askWhich, quick, repeatFields, wireRepeat, readRepeat, wrapOf, loadedAll, bare };
+CP.bits = { cap, hours, dayName, repeatText, untilWords, nameIn, withWhom, splitOne, unskip, addAll, choose, scopes, askWhich, quick, repeatFields, wireRepeat, readRepeat, wrapOf, loadedAll, bare };
 })();
