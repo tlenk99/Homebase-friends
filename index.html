@@ -160,6 +160,7 @@ button{cursor:pointer}
 .brand{min-width:0}.brand-name{display:flex;flex-direction:column;min-width:0;line-height:1.1}.brand-name>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand-who{font-family:var(--font-body,inherit);font-size:13px;font-weight:600;color:color-mix(in srgb,var(--ink) 70%,var(--bg));letter-spacing:0}
 .brand-mark{flex:none;width:26px;height:26px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center}
+:where(.ico){width:20px;height:20px}   /* a default for any icon without its own size, so none can fill a card */
 .brand-mark svg{width:16px;height:16px}
 .lt-item{border-top:1px solid var(--line)}
 .lt-item:first-child{border-top:0}
@@ -1555,7 +1556,7 @@ body.lk-poster .t1-tiles{gap:0 14px}
 .ev-rt .gl-row{align-items:center}.ev-name{border:0;background:none;padding:0;color:inherit;font:inherit}.ev-rt .gl-row b{font-size:18px}.ev-rt .g5-prog{margin:9px 0 6px}
 .ev-step{display:flex;align-items:center;gap:13px;width:100%;min-height:58px;padding:6px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left}.ev-step>span:nth-child(2){flex:1;min-width:0}.ev-step b{display:block;font-size:16px;font-weight:600}.ev-step small{font-size:13px;color:var(--muted)}
 .ev-step .g5-ring{width:30px;height:30px;border-width:2px}.ev-step .g5-ring svg{width:17px;height:17px}.ev-step.done .g5-ring{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.ev-step.done b{text-decoration:line-through;color:var(--muted)}
-.ev-new,.ev-light{display:flex;align-items:center;gap:13px;width:100%;font:inherit;text-align:left}.ev-new>span:nth-child(2),.ev-light>span:nth-child(2){flex:1;min-width:0}.ev-new b,.ev-light b{display:block;font-size:16.5px}.ev-new small,.ev-light small{font-size:13.5px;color:var(--muted)}.ev-new>span>svg{width:18px;height:18px}
+.ev-new,.ev-light{display:flex;align-items:center;gap:13px;width:100%;font:inherit;text-align:left}.ev-new>span:nth-child(2),.ev-light>span:nth-child(2){flex:1;min-width:0}.ev-new b,.ev-light b{display:block;font-size:16.5px}.ev-new small,.ev-light small{font-size:13.5px;color:var(--muted)}.ev-new>svg{width:18px;height:18px;flex:none;color:var(--muted)}
 .ev-moon{width:44px;height:44px;border-radius:14px;background:#FFB866;color:#4A2A00;display:grid;place-items:center;flex:none}.ev-moon svg{width:22px;height:22px}.ev-light .btn{min-height:44px;border-radius:14px;font-size:15px;padding:0 18px}
 .ev-light{background:linear-gradient(100deg,color-mix(in srgb,#FFB866 26%,var(--surface)),var(--surface) 75%)}
 .ev-h{display:block;font-size:14px;font-weight:600;color:var(--muted)}body.lk-bold .ev-open{background:var(--surface);color:var(--ink)}body.lk-bold .ev-open .gl-task{border-color:var(--line)}body.lk-bold .ev-open .gl-ck{border-color:var(--muted)}
@@ -1757,7 +1758,7 @@ const ICONS = {
   image:'<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/>',
 };
 function icon(name,filled){ const s=document.createElement('span'); s.style.display='contents';
-  s.innerHTML='<svg viewBox="0 0 24 24" fill="'+(filled?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[name]+'</svg>'; return s.firstChild; }
+  s.innerHTML='<svg class="ico" viewBox="0 0 24 24" fill="'+(filled?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[name]+'</svg>'; return s.firstChild; }
 
 /* ---------- DOM helper (text always set as text) ---------- */
 function h(tag, attrs, ...kids){
@@ -4143,6 +4144,8 @@ function openFeatures(){
 /* WHAT'S NEW: after an update people will notice, a short sheet shows once on each phone; past updates stay in Home & account. */
 // An entry or item can be for one app only: app:'own' / 'friends' on an entry, or a third item field 'own' / 'friends'.
 const NEWS=[
+  {v:'2026-12-22',date:'December 22, 2026',title:'A small fix',items:[
+    ['moon','Winding down: The Make an evening checklist card had a giant arrow that squeezed its words. It is a normal card again.']]},
   {v:'2026-12-21e',date:'December 21, 2026',title:'Homebase, remade',items:[
     ['plus','Add a plan: See it as it will appear. Slide the block to set the time and pull its ends to make it longer. Plans can have a place, an end and a reminder.'],
     ['brush','Paint shifts: Pick a shift, then tap the days. It is under + and in the calendar settings. Tap a shift on the calendar to move just that day.'],
