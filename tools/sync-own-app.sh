@@ -12,7 +12,7 @@ DST="$(cd "${1:?usage: tools/sync-own-app.sh <path to the own-app repo>}" && pwd
 [ -f "$DST/config.js" ] || { echo "No config.js in $DST" >&2; exit 1; }
 grep -q "ownApp: *true" "$DST/config.js" || { echo "$DST/config.js needs ownApp: true" >&2; exit 1; }
 for f in index.html platform.js home3d.js furniture3d.js quickparse.js schedread.js manifest.webmanifest .nojekyll; do cp "$SRC/$f" "$DST/$f"; done
-for d in icons vendor video supabase/functions; do rm -rf "${DST:?}/$d"; mkdir -p "$(dirname "$DST/$d")"; cp -a "$SRC/$d" "$DST/$d"; done
+for d in icons kitchen vendor video supabase/functions; do rm -rf "${DST:?}/$d"; mkdir -p "$(dirname "$DST/$d")"; cp -a "$SRC/$d" "$DST/$d"; done
 for f in schema.sql lights-friends.sql solo.sql deploy-functions.sh; do cp "$SRC/supabase/$f" "$DST/supabase/$f"; done
 sed -e "s#tlenk99.github.io/Homebase-friends/#tlenk99.github.io/Homebase/#g" "$SRC/index.html" > "$DST/index.html"
 sed -e "s/'hbf-/'hbo-/g" \
